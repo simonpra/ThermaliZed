@@ -14,7 +14,6 @@ from .label_frame import LabelFrame
 
 __all__ = [
     'Label',
-
     'Button',
     'Slider',
     'Checkbox',

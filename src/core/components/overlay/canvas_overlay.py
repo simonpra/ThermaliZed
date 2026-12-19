@@ -54,6 +54,7 @@ class CanvasOverlay:
         self.overlay_frame: Optional[ttk.Frame] = overlay_frame
         self._window_id: Optional[int] = None
         self._canvas: Optional[tk.Canvas] = None
+        self._bound_canvas: Optional[tk.Canvas] = None
 
     # ------------------------------------------------------------------
     # Public API
@@ -75,7 +76,9 @@ class CanvasOverlay:
             cx, cy, window=self.overlay_frame, anchor=self._anchor
         )
         # add='+' so multiple overlays on the same canvas don't overwrite each other's binding.
-        canvas.bind("<Configure>", self._on_canvas_resize, add='+')
+        if self._bound_canvas is not canvas:
+            canvas.bind("<Configure>", self._on_canvas_resize, add='+')
+            self._bound_canvas = canvas
 
     def hide(self) -> None:
         """Remove the overlay from the canvas."""

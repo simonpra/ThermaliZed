@@ -1,52 +1,71 @@
+import sys
 import tkinter as tk
 
-# Custom SVG path mimicking fa-circle-chevron-up
-# Viewbox is 0 0 512 512
+# Custom SVG paths (Font Awesome style) with Unicode fallbacks for Tk < 9.0
 ICONS = {
     "circle-chevron": {
         "viewBox": "0 0 512 512",
-        "path": "M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM377 271c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-87-87-87 87c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9L239 167c9.4-9.4 24.6-9.4 33.9 0L377 271z"
+        "path": "M256 512A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM377 271c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-87-87-87 87c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9L239 167c9.4-9.4 24.6-9.4 33.9 0L377 271z",
+        "fallback": "▲",
     },
     "play": {
         "viewBox": "0 0 384 512",
-        "path": "M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"
+        "path": "M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z",
+        "fallback": "▶",
     },
     "pause": {
         "viewBox": "0 0 320 512",
-        "path": "M48 64C21.5 64 0 85.5 0 112V400c0 26.5 21.5 48 48 48H80c26.5 0 48-21.5 48-48V112c0-26.5-21.5-48-48-48H48zm192 0c-26.5 0-48 21.5-48 48V400c0 26.5 21.5 48 48 48h32c26.5 0 48-21.5 48-48V112c0-26.5-21.5-48-48-48H240z"
+        "path": "M48 64C21.5 64 0 85.5 0 112V400c0 26.5 21.5 48 48 48H80c26.5 0 48-21.5 48-48V112c0-26.5-21.5-48-48-48H48zm192 0c-26.5 0-48 21.5-48 48V400c0 26.5 21.5 48 48 48h32c26.5 0 48-21.5 48-48V112c0-26.5-21.5-48-48-48H240z",
+        "fallback": "⏸",
     },
     "step-forward": {
-        "viewBox": "0 0 384 512",
-        "path": "M342.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L274.7 256 105.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"
+        "viewBox": "0 0 320 512",
+        "path": "M52.5 440.6c-9.5 7.9-22.8 9.7-34.1 4.4S0 428.4 0 416V96C0 83.6 7.2 72.3 18.4 67s24.5-3.6 34.1 4.4l192 160L256 241V96c0-17.7 14.3-32 32-32s32 14.3 32 32V416c0 17.7-14.3 32-32 32s-32-14.3-32-32V271l-11.5 9.6-192 160z",
+        "fallback": "⏭",
     },
     "step-backward": {
-        "viewBox": "0 0 384 512",
-        "path": "M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 278.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z"
-    }
+        "viewBox": "0 0 320 512",
+        "path": "M267.5 440.6c9.5 7.9 22.8 9.7 34.1 4.4s18.4-16.6 18.4-29V96c0-12.4-7.2-23.7-18.4-29s-24.5-3.6-34.1 4.4l-192 160L64 241V96c0-17.7-14.3-32-32-32S0 78.3 0 96V416c0 17.7 14.3 32 32 32s32-14.3 32-32V271l11.5 9.6 192 160z",
+        "fallback": "⏮",
+    },
 }
+
+_svg_warning_logged = False
+
 
 class ButtonIcon(tk.Label):
     """
     A custom Label acting as a button with an SVG icon.
-    Uses native tk.PhotoImage SVG format (requires Tk 9.0+).
+    Uses native tk.PhotoImage SVG format (Tk 9.0+) with Unicode fallbacks for Tk 8.6.
     """
-    def __init__(self, parent, icon_name="circle-chevron", color="#ffffff", size=24, bg="transparent", rotation=0, command=None, **kwargs):
+
+    def __init__(
+        self,
+        parent,
+        icon_name="circle-chevron",
+        color="#ffffff",
+        size=24,
+        bg="transparent",
+        rotation=0,
+        command=None,
+        **kwargs,
+    ):
         self.icon_name = icon_name
         self.color = color
         self.size = size
         self.bg_color = None if bg == "transparent" else bg
         self.rotation = rotation
         self.command = command
-        
-        # Pull standard tk.Label kwargs, merging our custom defaults
+
+        cursor = ('pointinghand' if sys.platform == 'darwin' else 'hand2') if command else ''
         lbl_kwargs = {
-            'cursor': 'hand1' if command else '',
+            'cursor': cursor,
             'borderwidth': 0,
-            'highlightthickness': 0
+            'highlightthickness': 0,
         }
         if self.bg_color:
             lbl_kwargs['bg'] = self.bg_color
-        
+
         lbl_kwargs.update(kwargs)
         super().__init__(parent, **lbl_kwargs)
 
@@ -55,49 +74,44 @@ class ButtonIcon(tk.Label):
 
         if command:
             self.bind("<Button-1>", lambda e: self.command())
-            
+
     def update_icon(self, icon_name=None, color=None, rotation=None, size=None):
         """Update the icon visuals dynamically."""
-        if icon_name is not None: self.icon_name = icon_name
-        if color is not None: self.color = color
-        if rotation is not None: self.rotation = rotation
-        if size is not None: self.size = size
-        
+        global _svg_warning_logged
+
+        if icon_name is not None:
+            self.icon_name = icon_name
+        if color is not None:
+            self.color = color
+        if rotation is not None:
+            self.rotation = rotation
+        if size is not None:
+            self.size = size
+
         icon_data = ICONS.get(self.icon_name)
         if not icon_data:
             return
 
         viewbox = icon_data["viewBox"]
         path = icon_data["path"]
-        
-        # Calculate centers for rotation based on viewbox
+
         vb_parts = [int(x) for x in viewbox.split()]
         cx, cy = vb_parts[2] // 2, vb_parts[3] // 2
 
-        # Create the raw SVG string
-        svg_xml = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{viewbox}">
-            <g transform="rotate({self.rotation} {cx} {cy})">
-                <path fill="{self.color}" d="{path}"/>
-            </g>
-        </svg>'''
-
-        # We load without a set size, then scale
-        # Native tk.PhotoImage scaling is roughly (target_size / viewbox_width)
-        # Note: SVG `format` in Tkinter allows `-scale factor` but it calculates differently depending on implementation.
-        # As an alternative natively in Tk 9.0, we just set `width` and `height` in the SVG root.
-        
         svg_xml = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{self.size}" height="{self.size}" viewBox="{viewbox}">
             <g transform="rotate({self.rotation} {cx} {cy})">
                 <path fill="{self.color}" d="{path}"/>
             </g>
         </svg>'''
 
-        # Using Tk 9.0 native svg rendering
         try:
             self._image = tk.PhotoImage(data=svg_xml.encode('utf-8'), format="svg")
-            self.config(image=self._image)
+            self.config(image=self._image, text="")
         except tk.TclError as e:
-            # Fallback text if tk version doesn't support svg native (e.g. Tk 8.6)
-            self.config(text="[Icon]")
-            print(f"SVG load error (Requires Tk 9.0+): {e}")
-
+            self._image = None
+            fallback_text = icon_data.get("fallback", "[Icon]")
+            fallback_font = ("", max(10, int(self.size * 0.55)))
+            self.config(image="", text=fallback_text, fg=self.color, font=fallback_font)
+            if not _svg_warning_logged:
+                _svg_warning_logged = True
+                print(f"SVG load error (using Unicode fallback on Tk {tk.TkVersion}): {e}")

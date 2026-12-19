@@ -42,7 +42,7 @@ class EventBus:
             data: Optional arbitrary payload to pass to the callbacks.
         """
         if event_name in self._listeners:
-            for callback in self._listeners[event_name]:
+            for callback in list(self._listeners[event_name]):
                 try:
                     callback(data)
                 except Exception as e:
@@ -69,7 +69,7 @@ class EventBus:
             The final `data` payload after all subscribers have run.
         """
         if event_name in self._listeners:
-            for callback in self._listeners[event_name]:
+            for callback in list(self._listeners[event_name]):
                 try:
                     result = callback(data, raw)
                     if result is not None:
