@@ -193,6 +193,23 @@ class PluginClass(SystemComponent):
             )
             return
 
+        if self.engine:
+            engine = self.engine
+            was_recording = engine.is_recording
+            engine.stop_recording()
+            self.engine = None
+            if engine.error is not None:
+                self.context.event_bus.publish(
+                    'LOG_MESSAGE',
+                    f"Recording failed before playback: {engine.error}",
+                )
+            elif was_recording:
+                self.context.event_bus.publish(
+                    'LOG_MESSAGE',
+                    f"Stopped active recording before playback: "
+                    f"{os.path.basename(engine.filepath)} ({engine.frames_written} frames)",
+                )
+
         self.player = player
         self.player.start()
 

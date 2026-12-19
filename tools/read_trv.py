@@ -80,9 +80,10 @@ def read_trv(filepath, export_dir=None):
 
                 if len(raw_buffer) != expected_raw_size:
                     print(
-                        f"Warning: Unexpected uncompressed size at frame {frame_count + 1} "
+                        f"Error: Unexpected uncompressed size at frame {frame_count + 1} "
                         f"({len(raw_buffer)} != {expected_raw_size})."
                     )
+                    return False
 
                 total_uncompressed_bytes += len(raw_buffer)
                 frame_count += 1

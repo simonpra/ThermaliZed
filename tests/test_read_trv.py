@@ -122,6 +122,17 @@ class ReadTrvTests(unittest.TestCase):
                 f.write(struct.pack('<4sdI', b'FRME', 0.0, 0xFFFFFFFF))
             self.assertFalse(read_trv(huge))
 
+            # Wrong uncompressed frame size returns False and does not export frame_00001.npz
+            wrong_size = os.path.join(tmpdir, "wrong_size.trv")
+            export_wrong = os.path.join(tmpdir, "export_wrong")
+            bad_payload = zlib.compress(b'\x00' * 10, level=1)
+            with open(wrong_size, 'wb') as f:
+                f.write(struct.pack('<4sIIf', b'TRV1', 16, 8, 30.0))
+                f.write(struct.pack('<4sdI', b'FRME', 0.0, len(bad_payload)))
+                f.write(bad_payload)
+            self.assertFalse(read_trv(wrong_size, export_dir=export_wrong))
+            self.assertFalse(os.path.exists(os.path.join(export_wrong, "frame_00001.npz")))
+
 
 if __name__ == "__main__":
     unittest.main()
