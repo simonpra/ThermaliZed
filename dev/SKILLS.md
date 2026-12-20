@@ -32,7 +32,10 @@ AppContext  ←  single source of truth
 | `src/core/processor.py` | Frame processing: 16-bit extraction → pipeline → 8-bit colormap |
 | `src/core/device_manager.py` | `ThermalDeviceManager` — cross-platform device abstraction |
 | `src/core/components/renderer/` | `ThermalViewFrame` — canvas display + `HUD_DRAW` emission |
-| `src/core/components/controls/base.py` | `BaseControlFrame` — styled Tkinter grid + slider helpers |
+| `src/core/components/controls/base.py` | `BaseControlFrame` (`CardFrame` subclass) — styled card header + inline/stacked slider helpers |
+| `src/gui/theme.py` | Modern light-card `clam` `ttk` theme engine (Pillow 9-slice scalable elements) |
+| `src/gui/icons.py` | 4× supersampled monochrome vector icons (`get_icon`) |
+| `src/gui/components/` | `CardFrame`, `StatusBadge`, `ScrollableFrame` (cross-platform mousewheel), wrapped `ttk` widgets |
 | `src/core/components/overlay/` | `GradientOverlay`, `HudOverlay`, `CanvasOverlay` (base class for widgets floating on the canvas, e.g. `PlaybackOverlay`) |
 | `src/core/components/recorder/` | Recorder: `engine.py` (writer thread), `player.py` (reader thread), `ui.py` (sidebar + transport overlay). See `docs/RECORDER.md` |
 | `src/core/components/snapshot/` | Snapshot save / load (`.npz`, CSV, Excel) |
@@ -65,7 +68,7 @@ AppContext  ←  single source of truth
 ### 3.3 `HUD_DRAW`
 - **Signature**: `def cb(self, hud_context: dict) -> None`
 - Fires **after** the canvas image is moved to its final position.
-- `hud_context` keys: `'canvas'` (tk.Canvas), `'bbox'` (x1,y1,x2,y2), `'raw_payload'` (same dict as `IMAGE_PIPELINE`'s `raw`).
+- `hud_context` keys: `'canvas'` (tk.Canvas), `'bbox'` (x1,y1,x2,y2), `'raw_payload'` (same dict as `IMAGE_PIPELINE`'s `raw`), `'rendered_rgb'` (latest displayed RGB heatmap array for backdrop-blur overlays).
 - **This is the only correct hook for all canvas drawing.** Never draw on the canvas from `RAW_FRAME_PIPELINE` or `IMAGE_PIPELINE`.
 
 ### 3.4 Other events

@@ -2,6 +2,36 @@
 
 All notable changes to the Thermal Viewer application will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Modern Light-Card UI Theme & Vector Icons** (`src/gui/theme.py`, `src/gui/icons.py`):
+  - Idempotent `clam`-based `ttk` theme using 4× supersampled Pillow 9-slice scalable elements (`Card.TFrame`, `Primary.TButton`, `Danger.TButton`, `Secondary.TButton`, `Icon.TButton`, `Card.TCheckbutton`, `Card.Horizontal.TScale`, `Card.TCombobox`, `Card.TSpinbox`, `StatusBadge*.TFrame`, `Sidebar.Vertical.TScrollbar`, `Console.TFrame`) with zero new dependencies.
+  - Cached 4× supersampled monochrome vector icon renderer (`get_icon`) for sidebar headers, actions, status dots, and console chevrons.
+- **New GUI Components** (`src/gui/components/`):
+  - `CardFrame` rounded card container with `add_header(...)` and `add_divider(...)`.
+  - `StatusBadge` rounded pill indicator (`neutral`, `success`, `error`).
+  - `Button` `variant` (`secondary`, `primary`, `icon`, `danger`) and `icon` support with state-mapped disabled icons (no Tk 8.6 stipple box).
+- **Dark Frosted-Glass Scale Overlay** (`src/core/components/overlay/gradient_overlay.py`):
+  - Renders `GradientOverlay` as a single RGBA `canvas.create_image(...)` item with real OpenCV Gaussian backdrop blur (`sigmaX=12.0`), deep cool-slate tint (`#0A0E16` at 72% opacity), anti-aliased rounded corners & translucent glass rim, rounded pill gradient bar, crisp tick marks, and shadowed TrueType labels.
+  - `ThermalViewFrame` now stores `context.state['rendered_frame'] = {'rgb', 'bbox'}` and includes `'rendered_rgb'` in `HUD_DRAW` payloads (additive).
+- **Application & Window Icon**: loads `thermalized.png` (`128/64/32/16px`) via `iconphoto(True, ...)`, sets Windows `AppUserModelID('com.simonpra.thermalized')`, and bundles `thermalized.png` in `ThermaliZed.spec`.
+- **UI & Scroll Test Suite**: `tests/test_sidebar_ui.py` covering theme/icons, `StatusBadge`, `Button` variants, `ScrollableFrame` mouse-wheel routing, `ConsoleFrame`, frosted-glass `GradientOverlay` blur/alpha/contrast, and `ThermalApp` smoke checks.
+
+### Changed
+
+- Left sidebar widened to a DPI-aware floor of `350px` (auto-expands under high-DPI scaling up to `540px`); default window geometry bumped to `1120×780` (`minsize 880×600`).
+- `BaseControlFrame` now inherits `CardFrame`, adds `icon`, `right_widget`, `divider`, and `inline`/`label_width` support on `add_section_header(...)` and `add_label_slider(...)`.
+- Redesigned bottom `ConsoleFrame` to match the light modern theme (`#F8FAFC` bar, `1px` top border, icon chevron toggle, bordered `#FFFFFF` log area with slim scrollbar, and automatic `ttk.PanedWindow` sash resizing on expand/collapse).
+- Migrated `ControlDeviceFrame`, `ControlColormapsFrame`, `ControlLevelingFrame`, `ControlDisplayFrame`, `HudControls`, `OverlayControls`, `RecorderFrame`, `SnapshotFrame`, and `ImageEnhancementFrame` to uniform rounded cards.
+
+### Fixed
+
+- `ScrollableFrame` mouse-wheel scrolling now works across all nested sidebar widgets via a per-root dispatcher (Windows mouse wheels + precision touchpad accumulator, macOS, Linux), with overflow guard, slim auto-hiding borderless scrollbar, and unfocused `Combobox`/`Spinbox` wheel guards.
+- Removed the 2px `SUNKEN` border on `main_content` so the left sidebar and thermal canvas align pixel-flush beneath the menu bar.
+- `ControlDeviceFrame._on_disconnect` now restores `device_combo` to `"readonly"` instead of `"normal"`.
+
 ## [0.2.1-alpha] - 2026-12-20
 
 ### Added
