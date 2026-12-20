@@ -2,6 +2,30 @@
 
 All notable changes to the Thermal Viewer application will be documented in this file.
 
+## [0.2.1-alpha] - 2026-12-20
+
+### Added
+
+- **Video Recorder** (`src/core/components/recorder/`): record the raw packed sensor stream to compressed `.trv` (TRV1) files and replay them through the normal pipeline.
+  - `RecordingEngine`: background writer thread with a bounded queue (dropped-frame counter), stride trimming, calibration-frame (`0x8000`) skipping and error callback.
+  - `RecordingPlayer`: indexed, crash-tolerant reader with timestamp-accurate playback, pause, frame stepping and seeking.
+  - `RecorderFrame` sidebar panel and `PlaybackOverlay` transport controls (step back / play-pause / step forward, timeline slider).
+- **`tools/read_trv.py`**: validate a `.trv` file and optionally export every frame as `.npz`.
+- **Unit tests**: `tests/test_recorder_engine.py`, `tests/test_recorder_player.py`, `tests/test_read_trv.py`.
+- **GUI**: `LabelFrame` component; `ButtonIcon` icons `play`, `pause`, `step-forward`, `step-backward`.
+- **Documentation**: new `docs/RECORDER.md`; README, `dev/`, `docs/` and `GEMINI.md` updated for recording, tests and tools.
+
+### Changed
+
+- `ButtonIcon` falls back to Unicode glyphs on Tk 8.6 (instead of `[Icon]`) and uses a hand cursor on Windows/Linux.
+- Starting a recording stops playback, and loading a recording stops an active recording.
+
+### Fixed
+
+- `EventBus.publish` / `pipeline` iterate over a copy of the listener list, so callbacks can unsubscribe during dispatch.
+- `CanvasOverlay.show` no longer binds `<Configure>` multiple times on the same canvas.
+- `tools/read_trv.py` and the player reject corrupt, truncated or wrong-sized frames.
+
 ## [0.1.2-alpha] - 2026-09-01
 
 ### Fixed

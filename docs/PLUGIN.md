@@ -87,7 +87,7 @@ The following events are broadcasted by the core and can be utilized by any plug
 | Event Name         | Payload Type | Description                                                         |
 | :----------------- | :----------- | :------------------------------------------------------------------ |
 | `LOG_MESSAGE`      | `str`        | Text to be displayed in the bottom console log.                     |
-| `FRAME_READY`      | `dict`       | Broadcasted when a new frame is captured from the device.           |
+| `FRAME_READY`      | `dict`       | A new frame: `frame`, `width`, `height`, `stride`, `timestamp` (+ `source`, `frame_index`, `recorded_timestamp` during recording playback). |
 | `METADATA_READY`   | `dict`       | Contains calculated frame stats (min/max temps, center temp, etc.). |
 | `COLORMAP_CHANGED` | `str`        | Triggered when the user selects a different colormap.               |
 | `HUD_DRAW`         | `HUDContext` | The primary hook for drawing custom graphics onto the canvas.       |
@@ -239,7 +239,7 @@ The `context.state` object is a shared dictionary containing the application's c
 | :------------------ | :--------------------------------------------------------------------------------- |
 | `params`            | A dictionary of active processing parameters (e.g., `alpha`, `gamma`, `colormap`). |
 | `infos`             | Real-time frame statistics (e.g., `min_c`, `max_c`, `avg_c`, current `fps`).       |
-| `frozen_frame_data` | Contains static frame data if the app is in "Frozen" or "File" mode.               |
+| `frozen_frame_data` | Contains frame data if the app is in "Frozen", "File" or **recording playback** mode (`source == 'playback'`, see [RECORDER.md](./RECORDER.md)). |
 
 > [!TIP]
 > Changes made to `context.state['params']` are immediately reflected in the next frame processed by the pipeline.
@@ -257,6 +257,8 @@ This class provides pre-styled methods for common layout needs:
 - `add_section_header(row, text)`: Adds a bolded section separator.
 - `add_label_slider(row, label, variable, from_, to, res, command)`: A standard slider with an integrated value label.
 - `add_dropdown(row, label, variable, values, command)`: A themed selection menu.
+
+Other reusable pieces: `src.gui.components` exports `LabelFrame`, `ButtonIcon` (SVG icons incl. `play`, `pause`, `step-forward`, `step-backward`, with Unicode fallback on Tk 8.6) and more; `CanvasOverlay` (`src.core.components.overlay.canvas_overlay`) is the base class for controls floating on the canvas.
 
 ### Example: Sidebar UI
 

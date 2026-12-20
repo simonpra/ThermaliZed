@@ -34,7 +34,9 @@ The `state` dictionary is where the application stores its "now" information. Pl
 | `'params'`            | `dict`         | Current processing parameters (e.g., colormap, contrast, gamma).      |
 | `'devices'`           | `list[str]`    | List of discovered thermal camera names.                              |
 | `'infos'`             | `dict`         | Real-time frame statistics (Min/Max/Center temperatures).             |
-| `'frozen_frame_data'` | `dict \| None` | If set, the app bypasses the live camera to display this static data. |
+| `'frozen_frame_data'` | `dict \| None` | If set, the app bypasses the live camera to display this data. |
+
+`frozen_frame_data` is a dict with `frame`, `width`, `height`, `stride`, `timestamp`. It is used for snapshots/files (no `source` key) and for **recording playback**, where a worker thread keeps replacing it and adds `source='playback'`, `frame_index` and `recorded_timestamp`. See [Recorder & Playback](./RECORDER.md).
 
 > [!IMPORTANT]
 > Always use `DEFAULT_PARAMS` as a reference when initializing plugin settings to ensure compatibility with core components.
@@ -52,6 +54,8 @@ Registers a global service instance. This is typically called during system init
 ### `get_service(name)`
 
 Retrieves a service by its registered name.
+
+Registered services: `camera` (`ThermalDeviceManager`) and `renderer_canvas` (the main `tk.Canvas`, registered by the renderer; used e.g. by the recorder to place its playback overlay).
 
 **Example: Accessing the Camera Service**
 

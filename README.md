@@ -19,8 +19,25 @@ ThermaliZed is a developer-first tool designed for researchers, engineers, and R
 - Manipulate 16-bit thermal data without compression loss
 - Adjust temperature bounds, contrast, and color palettes interactively
 - Interactively hover and pin individual sensor pixels to read their temperature
+- Record the raw 16-bit stream losslessly to `.trv` files and replay it with play/pause, frame stepping and a seek timeline
 - Easily build and integrate custom data processing plugins
 - Prototype thermal analysis pipelines in real time
+
+## Recording & Playback
+
+The built-in **Video Recorder** panel (left sidebar) saves the raw sensor stream to a compressed `.trv` file and replays it through the normal pipeline, so every plugin works on recorded footage exactly as on a live feed.
+
+- **Start / Stop Recording**: choose a file (default folder `~/Pictures/TC001_Recordings`); live stats show duration, frames and size.
+- **Load Recording**: opens the file and shows a transport overlay on the canvas (⏮ step back, ⏯ play/pause, ⏭ step forward, timeline slider).
+- **Stop Playback / Resume Live**: returns to the camera feed.
+- Inspect or convert a file from the command line:
+
+  ```bash
+  python tools/read_trv.py capture.trv                  # validate + summary
+  python tools/read_trv.py capture.trv --export frames/ # one .npz per frame
+  ```
+
+👉 Details and the file format: [docs/RECORDER.md](docs/RECORDER.md)
 
 ## Plugin System
 
@@ -50,8 +67,10 @@ main.py
     ├── EventBus                # Pub/sub + sequential pipeline
     ├── ThermalDeviceManager    # Cross-platform device backend
     └── Plugins (auto-discovered)
-         ├── src/core/components/   # Built-in: renderer, controls, overlays
+         ├── src/core/components/   # Built-in: renderer, controls, overlays, snapshot, recorder
          └── plugins/               # External: image_enhancement, temp_overlay, interactive_canvas
+
+tools/read_trv.py               # CLI validator / exporter for .trv recordings
 
 Processing Pipeline (per frame):
   FRAME_READY → processor.py
@@ -87,6 +106,8 @@ ThermaliZed is built to communicate with Topdon TC001, but it probably supports:
 
 And can as well load:
 
+- **`.trv` recordings**: raw videos recorded by ThermaliZed (see [Recording & Playback](#recording--playback)).
+- **`.npz` snapshots**: single raw frames saved by the Snapshot tool.
 - **Excel or CSV files**: thermal data from Excel or CSV files (no Header) into a 16-bit array picture.
 
 ## Development Resources
@@ -96,6 +117,8 @@ Installation process and all development resources live in [dev/README.md](dev/R
 Plugin dev guide: [docs/PLUGIN.md](docs/PLUGIN.md)
 
 HUD Engine internals and plugin drawing API: [docs/HUD_ENGINE.md](docs/HUD_ENGINE.md)
+
+Recorder, playback and `.trv` file format: [docs/RECORDER.md](docs/RECORDER.md)
 
 ## Examples
 

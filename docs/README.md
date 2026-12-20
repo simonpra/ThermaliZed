@@ -19,6 +19,12 @@ Understanding the "Micro-Core" architecture is essential for building robust plu
 
 ---
 
+## Built-in Components
+
+- **[Recorder & Playback](RECORDER.md)**: Recording the raw stream to `.trv`, the file format, playback engine, Python API and the `read_trv.py` tool.
+
+---
+
 ## The HUD Engine
 
 The HUD Engine is a high-level drawing wrapper designed specifically for thermal imaging overlays.

@@ -31,6 +31,9 @@ Registers a listener for a specific event.
 
 Removes a previously registered listener. Always call this during a plugin's `on_unload` phase to prevent memory leaks and "zombie" callbacks.
 
+> [!NOTE]
+> `publish` and `pipeline` iterate over a **copy** of the listener list, so a callback may unsubscribe itself or others during dispatch without causing other listeners to be skipped.
+
 ---
 
 ### `publish(event_name, data=None)`
@@ -72,6 +75,18 @@ The `EventBus` is designed for robustness:
 
 - **Isolation**: Each callback execution is wrapped in a `try/except` block. A failure in one plugin will not stop other plugins from receiving the event.
 - **Logging**: Failures are printed to the console with the `[EventBus]` prefix to aid in debugging.
+
+---
+
+## Threading
+
+Callbacks run synchronously on the **publisher's thread**. Worker threads must not publish events that touch Tkinter directly; marshal to the main thread instead:
+
+```python
+root.after(0, context.event_bus.publish, 'LOG_MESSAGE', "message from a thread")
+```
+
+See the threading rules in [dev/SKILLS.md](../dev/SKILLS.md).
 
 ---
 
