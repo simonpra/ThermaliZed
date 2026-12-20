@@ -225,6 +225,91 @@ class TestConsoleFrame(unittest.TestCase):
         self.assertEqual(console.toggle_btn._icon_name, "chevron_up")
 
 
+class TestGradientOverlayFrostedGlass(unittest.TestCase):
+    def setUp(self):
+        self.root = _make_root()
+        self.canvas = tk.Canvas(self.root, width=400, height=300, bg="black", highlightthickness=0)
+        self.canvas.pack()
+        self.root.update_idletasks()
+
+        class DummyBus:
+            def __init__(self):
+                self.subs = {}
+
+            def subscribe(self, name, cb):
+                self.subs.setdefault(name, []).append(cb)
+
+            def publish(self, name, payload):
+                for cb in self.subs.get(name, []):
+                    cb(payload)
+
+        self.ctx = SimpleNamespace(
+            state={"params": {"colormap_index": 0, "gamma": 1.0, "alpha": 1.0}},
+            event_bus=DummyBus(),
+        )
+
+    def tearDown(self):
+        if self.root and self.root.winfo_exists():
+            self.root.destroy()
+
+    def test_lifecycle_show_and_hide(self):
+        from src.core.components.overlay.gradient_overlay import GradientOverlay
+
+        ov = GradientOverlay(context=self.ctx, x=12, y=12, anchor="ne")
+        self.assertFalse(ov.visible)
+        ov.show(self.canvas)
+        self.assertTrue(ov.visible)
+        self.assertIsNotNone(ov._image_item_id)
+
+        ov.hide()
+        self.assertFalse(ov.visible)
+        self.assertIsNone(ov._image_item_id)
+
+    def test_rounded_alpha_and_dark_tint_over_white(self):
+        import numpy as np
+        from src.core.components.overlay.gradient_overlay import GradientOverlay
+
+        ov = GradientOverlay(context=self.ctx, x=12, y=12, anchor="ne")
+        white_bg = np.full((300, 400, 3), 255, dtype=np.uint8)
+        img = ov.render_overlay_image(backdrop_rgb=white_bg, backdrop_bbox=(0, 0, 400, 300), canvas_size=(400, 300))
+
+        # Corner outside rounded rect must be transparent; interior must be opaque
+        self.assertEqual(img.getpixel((0, 0))[3], 0)
+        self.assertEqual(img.getpixel((img.width // 2, img.height // 2))[3], 255)
+
+        # Sample empty glass area near bottom-right (away from bar & text)
+        arr = np.array(img, dtype=np.float32)
+        patch_rgb = arr[150:190, 90:106, :3]
+        mean_lum = float(patch_rgb.mean())
+        self.assertLess(mean_lum, 115.0, f"Frosted glass should stay dark for legibility, got mean_lum={mean_lum:.1f}")
+
+    def test_real_gaussian_backdrop_blur_across_split(self):
+        import numpy as np
+        from src.core.components.overlay.gradient_overlay import GradientOverlay
+
+        ov = GradientOverlay(context=self.ctx, x=12, y=12, anchor="ne")
+        # Split directly through middle of overlay (overlay x: 400-12-114=274 .. 388, mid=331)
+        split_bg = np.zeros((300, 400, 3), dtype=np.uint8)
+        split_bg[:, :331] = (255, 0, 0)  # red left
+        split_bg[:, 331:] = (0, 0, 255)  # blue right
+        img = ov.render_overlay_image(backdrop_rgb=split_bg, backdrop_bbox=(0, 0, 400, 300), canvas_size=(400, 300))
+        arr = np.array(img)
+        # Pixel right near split (card x=57 -> canvas x=331, y=170 away from text/bar)
+        r, g, b, a = (int(v) for v in arr[170, 57])
+        self.assertEqual(a, 255)
+        # Both red and blue components should be blended together by Gaussian blur!
+        self.assertGreater(r, 25)
+        self.assertGreater(b, 25)
+
+    def test_nan_steps_and_none_backdrop(self):
+        from src.core.components.overlay.gradient_overlay import GradientOverlay
+
+        ov = GradientOverlay(context=self.ctx, x=12, y=12, anchor="ne")
+        self.ctx.event_bus.publish("METADATA_READY", {"norm_min": float("nan"), "norm_max": float("nan"), "gradient_step": 0.5})
+        img = ov.render_overlay_image(backdrop_rgb=None, backdrop_bbox=None, canvas_size=(400, 300))
+        self.assertEqual(img.mode, "RGBA")
+
+
 class TestThermalAppSmoke(unittest.TestCase):
     def test_app_mounts_sidebar_and_console_cleanly(self):
         from src.gui.app import ThermalApp

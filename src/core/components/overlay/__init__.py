@@ -20,7 +20,7 @@ class OverlayControls(BaseOverlayControl):
         super().__init__(
             parent,
             context,
-            overlay=GradientOverlay(context=context, x=10, y=10, anchor='ne'),
+            overlay=GradientOverlay(context=context, x=12, y=12, anchor='ne'),
             title="Overlay",
             param_key="overlay_gradient_visible",
             icon="layers",
