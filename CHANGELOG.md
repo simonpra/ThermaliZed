@@ -2,7 +2,7 @@
 
 All notable changes to the Thermal Viewer application will be documented in this file.
 
-## [Unreleased]
+## [0.2.2-alpha] - 2026-12-20
 
 ### Added
 

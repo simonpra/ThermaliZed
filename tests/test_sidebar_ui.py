@@ -21,6 +21,19 @@ from src.gui.theme import SIDEBAR_PALETTE, apply_theme
 from src.core.components.console import ConsoleFrame
 
 
+def _has_tk_display() -> bool:
+    try:
+        probe = tk.Tk()
+        probe.withdraw()
+        probe.destroy()
+        return True
+    except tk.TclError:
+        return False
+
+
+_HAS_TK_DISPLAY = _has_tk_display()
+
+
 def _make_root() -> tk.Tk:
     root = tk.Tk()
     root.withdraw()
@@ -28,6 +41,7 @@ def _make_root() -> tk.Tk:
     return root
 
 
+@unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
 class TestThemeAndIcons(unittest.TestCase):
     def setUp(self):
         self.root = _make_root()
@@ -83,6 +97,7 @@ class TestThemeAndIcons(unittest.TestCase):
         self.assertIsNotNone(btn._icon_photo)
 
 
+@unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
 class TestScrollableFrame(unittest.TestCase):
     def setUp(self):
         self.root = tk.Tk()
@@ -186,6 +201,7 @@ class TestScrollableFrame(unittest.TestCase):
         self.assertNotIn(sf, self.root._scrollable_frames)
 
 
+@unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
 class TestConsoleFrame(unittest.TestCase):
     def setUp(self):
         self.root = _make_root()
@@ -225,6 +241,7 @@ class TestConsoleFrame(unittest.TestCase):
         self.assertEqual(console.toggle_btn._icon_name, "chevron_up")
 
 
+@unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
 class TestGradientOverlayFrostedGlass(unittest.TestCase):
     def setUp(self):
         self.root = _make_root()
@@ -310,6 +327,7 @@ class TestGradientOverlayFrostedGlass(unittest.TestCase):
         self.assertEqual(img.mode, "RGBA")
 
 
+@unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
 class TestThermalAppSmoke(unittest.TestCase):
     def test_app_mounts_sidebar_and_console_cleanly(self):
         from src.gui.app import ThermalApp
