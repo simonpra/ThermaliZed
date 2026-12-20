@@ -8,7 +8,6 @@ from src.core.plugin_base import SystemComponent
 from src.core.components.recorder.engine import RecordingEngine
 from src.core.components.recorder.player import RecordingPlayer
 from src.core.components.recorder.ui import RecorderFrame, PlaybackOverlay
-from src.gui.components import Frame
 
 
 class PluginClass(SystemComponent):
@@ -26,11 +25,9 @@ class PluginClass(SystemComponent):
 
     def get_ui(self, parent_widget, zone):
         if zone == 'left_sidebar':
-            wrapper = Frame(parent_widget, padding=5)
-            ui = RecorderFrame(wrapper, self.context, controller=self)
-            ui.pack(fill=tk.BOTH, expand=False, pady=0, padx=0)
+            ui = RecorderFrame(parent_widget, self.context, controller=self)
             self.ui_components.append(ui)
-            return wrapper
+            return ui
         return None
 
     def on_unload(self, context):

@@ -1,8 +1,11 @@
+import ctypes
 import os
 import sys
 import tkinter as tk
 from tkinter import ttk
+from PIL import Image, ImageTk
 from src.gui.components import Frame, PanedWindow, ScrollableFrame
+from src.gui.theme import SIDEBAR_WIDTH, apply_theme
 from src.core.app_context import AppContext
 
 class ThermalApp(tk.Tk):
@@ -11,10 +14,16 @@ class ThermalApp(tk.Tk):
     def __init__(self):
         super().__init__()
         
+        self._app_icons = []
+        self._set_app_icon()
+        
         self.version = self._load_version()
         self.title(f"ThermaliZed v{self.version} — Thermal Camera Viewer")
-        self.geometry("1000x750")
-        self.minsize(800, 600)
+        self.geometry("1120x780")
+        self.minsize(880, 600)
+        
+        # Apply modern light-card ttk theme before building any widgets
+        apply_theme(self)
         
         # Build UI Zones FIRST before initializing context because plugins might need to attach immediately
         self.zones = {}
@@ -31,14 +40,43 @@ class ThermalApp(tk.Tk):
         # Close handler
         self.protocol("WM_DELETE_WINDOW", self._on_closing)
 
+    def _get_base_dir(self):
+        """Returns the application root directory (source checkout or PyInstaller bundle)."""
+        if getattr(sys, 'frozen', False):
+            return sys._MEIPASS
+        return os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+
+    def _set_app_icon(self):
+        """Sets the window bar and taskbar/app icon from thermalized.png."""
+        if sys.platform == 'win32':
+            try:
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('com.simonpra.thermalized')
+            except (AttributeError, OSError):
+                pass
+
+        icon_path = os.path.join(self._get_base_dir(), 'thermalized.png')
+        if not os.path.exists(icon_path):
+            return
+
+        try:
+            with Image.open(icon_path) as img:
+                rgba = img.convert('RGBA')
+                sizes = (128, 64, 32, 16)
+                self._app_icons = [
+                    ImageTk.PhotoImage(
+                        rgba.resize((s, s), Image.Resampling.LANCZOS),
+                        master=self,
+                    )
+                    for s in sizes
+                ]
+            if self._app_icons:
+                self.iconphoto(True, *self._app_icons)
+        except (OSError, tk.TclError) as e:
+            print(f"Error loading app icon: {e}")
+
     def _load_version(self):
         """Reads the application version from the VERSION file in the root."""
-        if getattr(sys, 'frozen', False):
-            base_dir = sys._MEIPASS
-        else:
-            base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-            
-        version_path = os.path.join(base_dir, 'VERSION')
+        version_path = os.path.join(self._get_base_dir(), 'VERSION')
         try:
             if os.path.exists(version_path):
                 with open(version_path, 'r') as f:
@@ -55,12 +93,12 @@ class ThermalApp(tk.Tk):
         # --- Horizontal Layout: Fixed Sidebar + Main Area ---
         
         # Left Sidebar: Scrollable and fixed width (no sash/not resizable)
-        self.zones['left_sidebar'] = ScrollableFrame(self, padding=5, width=300)
-        self.zones['left_sidebar'].pack_propagate(False) # Keep fixed width regardless of content
+        self.zones['left_sidebar'] = ScrollableFrame(self, width=SIDEBAR_WIDTH)
+        self.zones['left_sidebar'].grid_propagate(False) # Keep fixed width regardless of content
         self.zones['left_sidebar'].pack(side=tk.LEFT, fill=tk.Y, expand=False)
         
         # Right container for the main content and console
-        self.right_container = Frame(self)
+        self.right_container = Frame(self, borderwidth=0, padding=0)
         self.right_container.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True)
         
         # --- Vertical Layout in Right Area: Content (Top) vs Console (Bottom) ---
@@ -69,11 +107,11 @@ class ThermalApp(tk.Tk):
         self.vertical_paned.pack(fill=tk.BOTH, expand=True)
         
         # Main Content Zone (Video/Camera Preview)
-        self.zones['main_content'] = Frame(self.vertical_paned, relief=tk.SUNKEN)
+        self.zones['main_content'] = Frame(self.vertical_paned, relief=tk.FLAT, borderwidth=0, padding=0)
         self.vertical_paned.add(self.zones['main_content'], weight=1)
         
         # Bottom Console Zone (Logs/Status)
-        self.zones['bottom_bar'] = Frame(self.vertical_paned, relief=tk.FLAT, padding=0)
+        self.zones['bottom_bar'] = Frame(self.vertical_paned, relief=tk.FLAT, borderwidth=0, padding=0)
         self.vertical_paned.add(self.zones['bottom_bar'], weight=0)
         
     def _mount_plugins(self):
@@ -91,7 +129,18 @@ class ThermalApp(tk.Tk):
                     
                 ui_component = plugin.get_ui(target_parent, zone_name)
                 if ui_component:
-                    ui_component.pack(fill=tk.BOTH, expand=True)
+                    if zone_name == 'left_sidebar':
+                        ui_component.pack(fill=tk.X, expand=False, pady=(0, 8))
+                    else:
+                        ui_component.pack(fill=tk.BOTH, expand=True)
+
+        # Ensure sidebar is wide enough for DPI-scaled fonts without clipping
+        self.update_idletasks()
+        sidebar = self.zones.get('left_sidebar')
+        if sidebar is not None and hasattr(sidebar, 'scrollable_content'):
+            req_w = sidebar.scrollable_content.winfo_reqwidth() + 14
+            target_w = max(SIDEBAR_WIDTH, min(540, req_w))
+            sidebar.configure(width=target_w)
 
     def _on_closing(self):
         """

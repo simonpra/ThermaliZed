@@ -11,6 +11,8 @@ from .paned_window import PanedWindow
 from .button_icon import ButtonIcon
 from .scrollable_frame import ScrollableFrame
 from .label_frame import LabelFrame
+from .card import CardFrame
+from .status_badge import StatusBadge
 
 __all__ = [
     'Label',
@@ -25,5 +27,7 @@ __all__ = [
     'PanedWindow',
     'ButtonIcon',
     'ScrollableFrame',
-    'LabelFrame'
+    'LabelFrame',
+    'CardFrame',
+    'StatusBadge',
 ]

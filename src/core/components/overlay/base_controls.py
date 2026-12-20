@@ -1,9 +1,9 @@
 import tkinter as tk
-from tkinter import ttk
 from typing import Optional
 
 from .canvas_overlay import CanvasOverlay
 from src.core.components.controls.base import BaseControlFrame
+from src.gui.components import Checkbox
 
 
 class BaseOverlayControl(BaseControlFrame):
@@ -33,6 +33,8 @@ class BaseOverlayControl(BaseControlFrame):
     param_key:
         Key in ``context.state['params']`` where visibility is stored.
         Registered with a default of ``False`` if absent.
+    icon:
+        Optional icon name passed to :meth:`add_section_header`.
     """
 
     def __init__(
@@ -42,6 +44,7 @@ class BaseOverlayControl(BaseControlFrame):
         overlay: CanvasOverlay,
         title: str,
         param_key: str,
+        icon: Optional[str] = None,
         **kwargs,
     ):
         super().__init__(parent, context=context, **kwargs)
@@ -57,15 +60,15 @@ class BaseOverlayControl(BaseControlFrame):
         self.overlay_visible = tk.BooleanVar(value=bool(self.params[param_key]))
 
         row = 0
-        self.add_section_header(row, f"{title} Controls")
+        self.add_section_header(row, f"{title} Controls", icon=icon)
         row += 1
 
-        ttk.Checkbutton(
+        Checkbox(
             self,
             text=f"Show {title}",
             variable=self.overlay_visible,
             command=self._toggle_overlay,
-        ).grid(row=row, column=0, sticky=tk.W, pady=0, padx=0)
+        ).grid(row=row, column=0, sticky=tk.W, pady=(2, 4), padx=0)
         row += 1
         self.current_row = row
 

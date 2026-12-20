@@ -157,6 +157,7 @@ def callback(self, hud_context: dict) -> None:
 | `canvas`             | `tk.Canvas` | The active drawing surface.                                    |
 | `bbox`               | `tuple`     | The `(x1, y1, x2, y2)` coordinates of the image on the canvas. |
 | `raw_payload`        | `dict`      | The metadata dictionary (same as in `IMAGE_PIPELINE`).         |
+| `rendered_rgb`       | `np.ndarray`| Latest displayed RGB heatmap array (used for backdrop blur).   |
 
 ```python
 def _on_hud_draw(self, hud_context):
@@ -240,6 +241,7 @@ The `context.state` object is a shared dictionary containing the application's c
 | `params`            | A dictionary of active processing parameters (e.g., `alpha`, `gamma`, `colormap`). |
 | `infos`             | Real-time frame statistics (e.g., `min_c`, `max_c`, `avg_c`, current `fps`).       |
 | `frozen_frame_data` | Contains frame data if the app is in "Frozen", "File" or **recording playback** mode (`source == 'playback'`, see [RECORDER.md](./RECORDER.md)). |
+| `rendered_frame`    | Latest displayed heatmap (`{'rgb', 'bbox'}`), shared by the renderer for backdrop-blur overlays. |
 
 > [!TIP]
 > Changes made to `context.state['params']` are immediately reflected in the next frame processed by the pipeline.
@@ -248,17 +250,16 @@ The `context.state` object is a shared dictionary containing the application's c
 
 ## UI Components & Styling
 
-To maintain a consistent aesthetic, plugins providing sidebar controls should inherit from **`BaseControlFrame`** (`src.core.components.controls.base`).
+To maintain a consistent modern card-based aesthetic, plugins providing sidebar controls should inherit from **`BaseControlFrame`** (`src.core.components.controls.base`), which subclasses **`CardFrame`** (`src.gui.components.card`). Standard `tk.*` and `ttk.*` widgets also continue to render and scroll cleanly in the sidebar (mouse-wheel events are routed globally by `ScrollableFrame`).
 
 ### `BaseControlFrame` Helpers
 
 This class provides pre-styled methods for common layout needs:
 
-- `add_section_header(row, text)`: Adds a bolded section separator.
-- `add_label_slider(row, label, variable, from_, to, res, command)`: A standard slider with an integrated value label.
-- `add_dropdown(row, label, variable, values, command)`: A themed selection menu.
+- `add_section_header(row, text, top_pad=0, icon=None, right_widget=None, divider=False)`: Adds a card header row with an optional monochrome icon (from `src.gui.icons`), flush-right widget or factory, and horizontal divider.
+- `add_label_slider(row, label_text, variable, from_, to, resolution=1.0, command=None, inline=True, label_width=None)`: A standardized slider + synchronized spinbox composite (inline single row by default, or stacked with `inline=False`).
 
-Other reusable pieces: `src.gui.components` exports `LabelFrame`, `ButtonIcon` (SVG icons incl. `play`, `pause`, `step-forward`, `step-backward`, with Unicode fallback on Tk 8.6) and more; `CanvasOverlay` (`src.core.components.overlay.canvas_overlay`) is the base class for controls floating on the canvas.
+Other reusable pieces: `src.gui.components` exports `CardFrame`, `StatusBadge` (`neutral`/`success`/`error`), `Button` (supporting `variant="primary"|"secondary"|"icon"|"danger"` and `icon=...`), `Checkbox`, `Combobox`, `Slider`, `Spinbox`, `LabelFrame`, `ScrollableFrame`, and `ButtonIcon` (SVG icons incl. `play`, `pause`, `step-forward`, `step-backward`, with Unicode fallback on Tk 8.6). Icons live in `src.gui.icons.get_icon(root, name, size=16, color=...)`, and theme tokens live in `src.gui.theme`. `CanvasOverlay` (`src.core.components.overlay.canvas_overlay`) is the base class for controls floating on the canvas; `GradientOverlay` uses an RGBA `canvas.create_image(...)` item with real Gaussian backdrop blur over `rendered_frame`.
 
 ### Example: Sidebar UI
 

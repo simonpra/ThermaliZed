@@ -35,6 +35,7 @@ The `state` dictionary is where the application stores its "now" information. Pl
 | `'devices'`           | `list[str]`    | List of discovered thermal camera names.                              |
 | `'infos'`             | `dict`         | Real-time frame statistics (Min/Max/Center temperatures).             |
 | `'frozen_frame_data'` | `dict \| None` | If set, the app bypasses the live camera to display this data. |
+| `'rendered_frame'`    | `dict \| None` | Latest displayed heatmap (`{'rgb', 'bbox'}`), used by backdrop-blur overlays. |
 
 `frozen_frame_data` is a dict with `frame`, `width`, `height`, `stride`, `timestamp`. It is used for snapshots/files (no `source` key) and for **recording playback**, where a worker thread keeps replacing it and adds `source='playback'`, `frame_index` and `recorded_timestamp`. See [Recorder & Playback](./RECORDER.md).
 

@@ -1,37 +1,58 @@
 import tkinter as tk
 from src.core.components.controls.base import BaseControlFrame
-from src.gui.components import Label, Button, Combobox
+from src.gui.components import Label, Button, Combobox, Frame, StatusBadge
 
 class ControlDeviceFrame(BaseControlFrame):
     def __init__(self, parent, **kwargs):
         super().__init__(parent, **kwargs)
-        
-        row = 0
-        self.add_section_header(row, "Device Status")
-        
+
         self.status_var = tk.StringVar(value="Not Connected")
-        self.status_label = Label(self, textvariable=self.status_var, foreground="gray")
-        self.status_label.grid(row=row, column=1, sticky=tk.E, pady=0); row += 1
-        
-        Label(self, text="Input Device:").grid(
-            row=row, column=0,
-            columnspan=2, sticky=tk.W
-        ); row += 1
+
+        row = 0
+        self.add_section_header(
+            row,
+            "Device Status",
+            icon="device",
+            right_widget=lambda h: self._make_badge(h),
+        )
+        row += 1
+
+        Label(self, text="Input Device:", style="CardBold.TLabel").grid(
+            row=row, column=0, sticky=tk.W, pady=(2, 4)
+        )
+        row += 1
+
+        input_row = Frame(self, style="CardInner.TFrame")
+        input_row.grid(row=row, column=0, sticky=tk.EW)
+        input_row.columnconfigure(0, weight=1)
+        input_row.columnconfigure(1, weight=0)
+
         self.device_var = tk.StringVar()
-        self.device_combo = Combobox(self, textvariable=self.device_var, state="readonly")
-        self.device_combo.grid(row=row, column=0, sticky=tk.EW, pady=0)
-        
-        self.refresh_btn = Button(self, text="↻", width=3, command=self._on_refresh)
-        self.refresh_btn.grid(row=row, column=1, sticky=tk.EW, pady=0); row += 1
-        
-        self.connect_btn = Button(self, text="Connect", command=self._on_connect)
-        self.connect_btn.grid(row=row, column=0, columnspan=2, sticky=tk.EW, pady=(5, 10)); row += 1
-        
+        self.device_combo = Combobox(input_row, textvariable=self.device_var, state="readonly")
+        self.device_combo.grid(row=0, column=0, sticky=tk.EW)
+
+        self.refresh_btn = Button(
+            input_row,
+            variant="icon",
+            icon="refresh",
+            icon_size=14,
+            command=self._on_refresh,
+        )
+        self.refresh_btn.grid(row=0, column=1, sticky=tk.E, padx=(6, 0))
+        row += 1
+
+        self.connect_btn = Button(self, text="Connect", variant="primary", command=self._on_connect)
+        self.connect_btn.grid(row=row, column=0, sticky=tk.EW, pady=(8, 0))
+
         # Initial scan for devices
         self._on_refresh()
-        
+
         # Add to parent
         self.parent.add_control_frame(self)
+
+    def _make_badge(self, header):
+        self.status_badge = StatusBadge(header, text="Not Connected", variant="neutral")
+        return self.status_badge
         
     def _on_refresh(self):
         try:
@@ -71,13 +92,16 @@ class ControlDeviceFrame(BaseControlFrame):
                 if camera:
                     camera.start(idx)
                     self.status_var.set("Connected")
-                    self.connect_btn.config(text="Disconnect", command=self._on_disconnect)
-                    self.device_combo.config(state="disabled")
+                    self.status_badge.set_status("Connected", variant="success")
+                    self.connect_btn.configure(text="Disconnect", variant="danger", command=self._on_disconnect)
+                    self.device_combo.configure(state="disabled")
                     self.context.event_bus.publish('LOG_MESSAGE', f"Connected to camera index {idx}")
                 else:
                     self.status_var.set("Camera Service Not Found")
+                    self.status_badge.set_status("Error", variant="error")
             except Exception as e:
                 self.status_var.set(f"Error: {e}")
+                self.status_badge.set_status("Error", variant="error")
                 self.context.event_bus.publish('LOG_MESSAGE', f"Error connecting: {e}")
 
     def _on_disconnect(self):
@@ -86,9 +110,11 @@ class ControlDeviceFrame(BaseControlFrame):
             if camera:
                 camera.stop()
                 self.status_var.set("Not Connected")
-                self.connect_btn.config(text="Connect", command=self._on_connect)
-                self.device_combo.config(state="normal")
+                self.status_badge.set_status("Not Connected", variant="neutral")
+                self.connect_btn.configure(text="Connect", variant="primary", command=self._on_connect)
+                self.device_combo.configure(state="readonly")
                 self.context.event_bus.publish('LOG_MESSAGE', "Camera disconnected")
         except Exception as e:
             self.status_var.set(f"Error: {e}")
+            self.status_badge.set_status("Error", variant="error")
             self.context.event_bus.publish('LOG_MESSAGE', f"Error disconnecting: {e}")

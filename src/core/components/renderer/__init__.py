@@ -18,7 +18,7 @@ class ThermalViewFrame(ttk.Frame):
         super().__init__(parent, **kwargs)
         self.context = context
         
-        self.canvas = tk.Canvas(self, bg='black', highlightthickness=0)
+        self.canvas = tk.Canvas(self, bg='black', borderwidth=0, highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
         self.context.register_service('renderer_canvas', self.canvas)
         self.canvas.bind("<Configure>", self.on_resize)
@@ -166,10 +166,15 @@ class ThermalViewFrame(ttk.Frame):
         # Fire HUD_DRAW *after* the image is in its final position so
         # overlay plugins can use the built-in sensor coordinate mapping.
         bbox = self.canvas.bbox(self._image_id) if self._image_id else None
+        self.context.state['rendered_frame'] = {
+            'rgb': rgb_image,
+            'bbox': bbox,
+        }
         hud_context = {
             'canvas': self.canvas,
             'bbox': bbox,
             'raw_payload': self._last_raw,
+            'rendered_rgb': rgb_image,
         }
         self.context.event_bus.publish('HUD_DRAW', hud_context)
 

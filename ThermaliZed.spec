@@ -37,6 +37,7 @@ a = Analysis(
     binaries=[],
     datas=[
         ('VERSION', '.'),
+        ('thermalized.png', '.'),
         ('plugins', 'plugins'),
         ('src/core/components', 'src/core/components'),
     ],

@@ -2,56 +2,94 @@ import tkinter as tk
 from tkinter import ttk
 import time
 
-from src.gui.components import LabelFrame, Button, Label, Frame, ButtonIcon, Slider
+from src.gui.components import CardFrame, Button, Label, Frame, ButtonIcon, Slider
+from src.gui.icons import get_icon
+from src.gui.theme import SIDEBAR_PALETTE
 from src.core.components.overlay.canvas_overlay import CanvasOverlay
 
 
-class RecorderFrame(LabelFrame):
+class RecorderFrame(CardFrame):
     """
     Recorder plugin UI component. Provides tools for saving the raw thermal
     stream to disk as a compressed .trv file.
     """
 
     def __init__(self, parent, context, controller, **kwargs):
-        super().__init__(parent, text="Video Recorder", padding=10, **kwargs)
+        super().__init__(parent, **kwargs)
         self.context = context
         self.controller = controller
         self._was_recording = False
+        self._btn_is_recording = False
+        self._dot_color = None
         self._stats_after_id = None
 
         self._build_ui()
         self._stats_after_id = self.after(500, self._update_ui_stats)
 
     def _build_ui(self):
-        tools_frame = Frame(self)
-        tools_frame.pack(fill=tk.X, expand=True)
+        self.add_header(0, "Video Recorder", icon="video")
+
+        tools_frame = Frame(self, style="CardInner.TFrame")
+        tools_frame.grid(row=1, column=0, sticky=tk.EW)
 
         self.btn_record = Button(
             tools_frame,
             text="Start Recording",
+            variant="secondary",
+            icon="record",
             command=self.controller.toggle_recording,
         )
-        self.btn_record.pack(side=tk.TOP, fill=tk.X, pady=2)
+        self.btn_record.pack(side=tk.TOP, fill=tk.X, pady=(0, 6))
 
-        self.lbl_stats = Label(tools_frame, text="Ready")
-        self.lbl_stats.pack(side=tk.TOP, fill=tk.X, pady=2)
+        self.status_row = Frame(tools_frame, style="CardInner.TFrame")
+        self.status_row.pack(side=tk.TOP, fill=tk.X, pady=(0, 2))
 
-        ttk.Separator(tools_frame, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=5)
+        self.lbl_dot = ttk.Label(self.status_row, style="Card.TLabel")
+        self.lbl_dot.pack(side=tk.LEFT, padx=(2, 6))
+
+        self.lbl_stats = Label(
+            self.status_row,
+            text="No camera connected",
+            style="CardMuted.TLabel",
+        )
+        self.lbl_stats.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        self._set_dot_color("#CBD5E1")
+
+        tk.Frame(
+            tools_frame,
+            height=1,
+            bg=SIDEBAR_PALETTE["DIVIDER"],
+            bd=0,
+            highlightthickness=0,
+        ).pack(fill=tk.X, pady=(6, 8))
 
         self.btn_play = Button(
             tools_frame,
             text="Load Recording",
+            variant="secondary",
+            icon="folder",
             command=self.controller.load_recording,
         )
-        self.btn_play.pack(side=tk.TOP, fill=tk.X, pady=2)
+        self.btn_play.pack(side=tk.TOP, fill=tk.X, pady=(0, 6))
 
         self.btn_stop_play = Button(
             tools_frame,
             text="Stop Playback / Resume Live",
+            variant="secondary",
+            icon="play",
             command=self.controller.stop_playback,
             state=tk.DISABLED,
         )
-        self.btn_stop_play.pack(side=tk.TOP, fill=tk.X, pady=2)
+        self.btn_stop_play.pack(side=tk.TOP, fill=tk.X, pady=0)
+
+    def _set_dot_color(self, color_hex):
+        if self._dot_color == color_hex:
+            return
+        self._dot_color = color_hex
+        img = get_icon(self, "dot", size=8, color=color_hex)
+        self.lbl_dot._dot_img = img
+        self.lbl_dot.configure(image=img)
 
     def cleanup(self):
         """Cancel scheduled UI update timers."""
@@ -77,11 +115,29 @@ class RecorderFrame(LabelFrame):
             self.lbl_stats.config(
                 text=f"{int(elapsed)}s | {engine.frames_written} frames | {mb_written:.1f} MB"
             )
-            self.btn_record.config(text="Stop Recording")
+            self._set_dot_color(SIDEBAR_PALETTE["DANGER"])
+            if not self._btn_is_recording:
+                self.btn_record.configure(
+                    text="Stop Recording",
+                    variant="danger",
+                    icon="stop",
+                )
+                self._btn_is_recording = True
         else:
-            self.btn_record.config(text="Start Recording")
+            if self._btn_is_recording:
+                self.btn_record.configure(
+                    text="Start Recording",
+                    variant="secondary",
+                    icon="record",
+                )
+                self._btn_is_recording = False
             if self._was_recording:
-                self.lbl_stats.config(text="Ready" if devices else "No camera connected")
+                if devices:
+                    self._set_dot_color("#16A34A")
+                    self.lbl_stats.config(text="Ready")
+                else:
+                    self._set_dot_color("#CBD5E1")
+                    self.lbl_stats.config(text="No camera connected")
 
         self._was_recording = is_recording
 
@@ -89,12 +145,19 @@ class RecorderFrame(LabelFrame):
         if not devices and not is_recording:
             if btn_managed:
                 self.btn_record.pack_forget()
+            self._set_dot_color("#CBD5E1")
             self.lbl_stats.config(text="No camera connected")
         else:
             if not btn_managed:
-                self.btn_record.pack(side=tk.TOP, fill=tk.X, pady=2, before=self.lbl_stats)
-                if not is_recording:
-                    self.lbl_stats.config(text="Ready")
+                self.btn_record.pack(
+                    side=tk.TOP,
+                    fill=tk.X,
+                    pady=(0, 6),
+                    before=self.status_row,
+                )
+            if not is_recording:
+                self._set_dot_color("#16A34A")
+                self.lbl_stats.config(text="Ready")
 
         if self.winfo_exists():
             self._stats_after_id = self.after(500, self._update_ui_stats)
