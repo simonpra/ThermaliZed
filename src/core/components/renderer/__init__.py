@@ -18,7 +18,7 @@ class ThermalViewFrame(ttk.Frame):
         super().__init__(parent, **kwargs)
         self.context = context
         
-        self.canvas = tk.Canvas(self, bg='black', highlightthickness=0)
+        self.canvas = tk.Canvas(self, bg='black', borderwidth=0, highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
         self.context.register_service('renderer_canvas', self.canvas)
         self.canvas.bind("<Configure>", self.on_resize)

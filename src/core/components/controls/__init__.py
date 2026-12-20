@@ -10,8 +10,11 @@ from src.core.components.controls.control_display import ControlDisplayFrame
 
 class ControlPanelFrame(ttk.Frame):
     def __init__(self, parent, context, **kwargs):
+        kwargs.setdefault('style', 'Sidebar.TFrame')
         super().__init__(parent, **kwargs)
         self.context = context
+        self._frames = []
+        self._explicit_pady_frames = set()
 
         ### INIT sub-components
         ### They will add themselves to the control panel
@@ -22,10 +25,16 @@ class ControlPanelFrame(ttk.Frame):
 
     def add_control_frame(self, frame_instance, **pack_options):
         """Add a control frame to the control panel."""
+        explicit_pady = 'pady' in pack_options
         # Default options
         options = {'fill': tk.X, 'pady': 0, 'padx': 0}
         options.update(pack_options)
+        if self._frames and self._frames[-1] not in self._explicit_pady_frames:
+            self._frames[-1].pack_configure(pady=(0, 8))
         frame_instance.pack(**options)
+        self._frames.append(frame_instance)
+        if explicit_pady:
+            self._explicit_pady_frames.add(frame_instance)
 
 class PluginClass(SystemComponent):
     """Core control panel plugin."""
@@ -34,9 +43,6 @@ class PluginClass(SystemComponent):
 
     def get_ui(self, parent_widget, zone):
         if zone == 'left_sidebar':
-            # Wrapping with padding frame just like we did in gui/app.py before
-            wrapper = ttk.Frame(parent_widget, padding=0)
-            self.panel = ControlPanelFrame(wrapper, self.context)
-            self.panel.pack(fill=tk.BOTH, expand=True)
-            return wrapper
+            self.panel = ControlPanelFrame(parent_widget, self.context)
+            return self.panel
         return None

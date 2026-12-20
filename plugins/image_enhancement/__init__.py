@@ -18,7 +18,7 @@ class ImageEnhancementFrame(BaseControlFrame):
         super().__init__(parent, context=context, **kwargs)
 
         row = 0
-        self.add_section_header(row, "Image Enhancement")
+        self.add_section_header(row, "Image Enhancement", icon="sparkles")
         row += 1
 
         ##################################################
@@ -31,18 +31,18 @@ class ImageEnhancementFrame(BaseControlFrame):
 
         # --- Contrast (Alpha) ---
         self.alpha_var = tk.DoubleVar(value=self.params.get('alpha', 1.0))
-        self.add_label_slider(row, "Contrast (Alpha):", self.alpha_var, 0.5, 3.0, 0.1, self._on_alpha_changed)
-        row += 2
+        self.add_label_slider(row, "Contrast (Alpha):", self.alpha_var, 0.5, 3.0, 0.1, self._on_alpha_changed, inline=True, label_width=16)
+        row += 1
 
         # --- Texture (Gamma) ---
         self.gamma_var = tk.DoubleVar(value=self.params.get('gamma', 1.0))
-        self.add_label_slider(row, "Texture (Gamma):", self.gamma_var, 0.1, 3.0, 0.1, self._on_gamma_changed)
-        row += 2
+        self.add_label_slider(row, "Texture (Gamma):", self.gamma_var, 0.1, 3.0, 0.1, self._on_gamma_changed, inline=True, label_width=16)
+        row += 1
 
         # --- Blur Radius ---
         self.blur_var = tk.IntVar(value=self.params.get('blur', 0))
-        self.add_label_slider(row, "Blur Radius:", self.blur_var, 0, 10, 1.0, self._on_blur_changed)
-        row += 2
+        self.add_label_slider(row, "Blur Radius:", self.blur_var, 0, 10, 1.0, self._on_blur_changed, inline=True, label_width=16)
+        row += 1
 
     def _on_alpha_changed(self, _event=None):
         self.params['alpha'] = round(float(self.alpha_var.get()), 1)
@@ -145,8 +145,6 @@ class PluginClass(SystemComponent):
     # Instanciate the sliders UI into a ttk.Frame() onto the left_sidebar area
     def get_ui(self, parent_widget, zone):
         if zone == 'left_sidebar':
-            wrapper = ttk.Frame(parent_widget, padding=0)
-            self.ui = ImageEnhancementFrame(wrapper, self.context)
-            self.ui.pack(fill=tk.BOTH, expand=False, pady=0, padx=0)
-            return wrapper
+            self.ui = ImageEnhancementFrame(parent_widget, self.context)
+            return self.ui
         return None

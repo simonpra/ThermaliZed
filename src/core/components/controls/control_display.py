@@ -7,14 +7,14 @@ class ControlDisplayFrame(BaseControlFrame):
         super().__init__(parent, **kwargs)
         
         row = 0
-        self.add_section_header(row, "Image Filtering")
+        self.add_section_header(row, "Image Filtering", icon="sliders", divider=True)
         row += 1
         
         self.edge_var = tk.BooleanVar(value=self.params['edge_detection'])
-        Checkbox(self, text="Edge Detection", variable=self.edge_var, command=self._on_edge_toggled).grid(row=row, column=0, sticky=tk.W); row += 1
+        Checkbox(self, text="Edge Detection", variable=self.edge_var, command=self._on_edge_toggled).grid(row=row, column=0, sticky=tk.W, pady=(2, 6)); row += 1
         
         self.thresh_var = tk.DoubleVar(value=self.params['edge_threshold'])
-        self.add_label_slider(row, "Edge Threshold:", self.thresh_var, 50, 200, 1.0, self._on_thresh_changed)
+        self.add_label_slider(row, "Edge Threshold:", self.thresh_var, 50, 200, 1.0, self._on_thresh_changed, inline=True, label_width=14)
         row += 2
         
         # Add to parent

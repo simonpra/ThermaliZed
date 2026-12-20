@@ -1,19 +1,19 @@
 import tkinter as tk
-from tkinter import ttk
 from tkinter import filedialog
 import numpy as np
 import os
 import time
 
 from src.core.plugin_base import SystemComponent
+from src.gui.components import CardFrame, Button, Frame
 
-class SnapshotFrame(ttk.LabelFrame):
+class SnapshotFrame(CardFrame):
     """
     Snapshot plugin UI component. Provides tools for saving the current raw thermal 
     frame to disk, and loading frozen files for offline processing.
     """
     def __init__(self, parent, context, **kwargs):
-        super().__init__(parent, text="Snapshot & Freeze", padding=10, **kwargs)
+        super().__init__(parent, **kwargs)
         self.context = context
         self.last_frame_data = None
         
@@ -30,17 +30,37 @@ class SnapshotFrame(ttk.LabelFrame):
         self.context.event_bus.unsubscribe('SAVE_SNAPSHOT_REQUEST', self._on_save_request)
         
     def _build_ui(self):
-        # Tools layout
-        tools_frame = ttk.Frame(self)
-        tools_frame.pack(fill=tk.X, expand=True)
+        self.add_header(0, "Snapshot & Freeze", icon="camera")
 
-        self.btn_snap = ttk.Button(tools_frame, text="Take Snapshot", command=self._take_snapshot)
-        self.btn_snap.pack(side=tk.TOP, fill=tk.X, pady=0)
+        tools_frame = Frame(self, style="CardInner.TFrame")
+        tools_frame.grid(row=1, column=0, sticky=tk.EW)
+
+        self.btn_snap = Button(
+            tools_frame,
+            text="Take Snapshot",
+            variant="secondary",
+            icon="camera",
+            command=self._take_snapshot,
+        )
+        self.btn_snap.pack(side=tk.TOP, fill=tk.X, pady=(0, 6))
         
-        self.btn_load = ttk.Button(tools_frame, text="Load Snapshot", command=self._load_snapshot)
-        self.btn_load.pack(side=tk.TOP, fill=tk.X, pady=0)
+        self.btn_load = Button(
+            tools_frame,
+            text="Load Snapshot",
+            variant="secondary",
+            icon="image",
+            command=self._load_snapshot,
+        )
+        self.btn_load.pack(side=tk.TOP, fill=tk.X, pady=(0, 6))
         
-        self.btn_resume = ttk.Button(tools_frame, text="Resume Live", command=self._resume_live, state=tk.DISABLED)
+        self.btn_resume = Button(
+            tools_frame,
+            text="Resume Live",
+            variant="secondary",
+            icon="play",
+            command=self._resume_live,
+            state=tk.DISABLED,
+        )
         self.btn_resume.pack(side=tk.TOP, fill=tk.X, pady=0)
 
     def _on_frame_ready(self, frame_data):
@@ -244,11 +264,9 @@ class PluginClass(SystemComponent):
         
     def get_ui(self, parent_widget, zone):
         if zone == 'left_sidebar':
-            wrapper = ttk.Frame(parent_widget, padding=5)
-            ui = SnapshotFrame(wrapper, self.context)
-            ui.pack(fill=tk.BOTH, expand=False, pady=0, padx=0)
+            ui = SnapshotFrame(parent_widget, self.context)
             self.ui_components.append(ui)
-            return wrapper
+            return ui
         return None
 
     def on_unload(self, context):

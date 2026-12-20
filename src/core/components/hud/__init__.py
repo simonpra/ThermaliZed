@@ -91,6 +91,7 @@ class HudControls(BaseOverlayControl):
             overlay=overlay,
             title="HUD",
             param_key="overlay_hud_visible",
+            icon="monitor",
             **kwargs,
         )
         # Forward thermal metadata to the overlay whenever it is visible.
@@ -124,6 +125,5 @@ class PluginClass(SystemComponent):
     def get_ui(self, parent_widget, zone):
         if zone == 'left_sidebar':
             self.ui = HudControls(parent_widget, self.context, self._overlay)
-            self.ui.pack(fill=tk.X, expand=False)
             return self.ui
         return None

@@ -1,14 +1,16 @@
 import tkinter as tk
-from tkinter import ttk
-from src.gui.components import Label, LabelSlider
+from typing import Callable, Optional, Union
 
-class BaseControlFrame(ttk.Frame):
+from src.gui.components import CardFrame, Frame, Label, LabelSlider
+
+
+class BaseControlFrame(CardFrame):
+    """Abstract base class for all sidebar control panel sections.
+
+    Inherits from :class:`CardFrame` so every built-in and third-party plugin
+    control panel automatically renders inside a modern rounded card.
     """
-    Abstract base class for all control panel sections.
-    
-    Provides standardized styling and utilities for constructing UI elements.
-    Automatically links to the shared Application Context and Parameters dictionary.
-    """
+
     def __init__(self, parent, context=None, **kwargs):
         super().__init__(parent, **kwargs)
         self.parent = parent
@@ -17,34 +19,91 @@ class BaseControlFrame(ttk.Frame):
             self.params = self.context.state['params']
         self.columnconfigure(0, weight=1)
 
-    def add_section_header(self, row, text, top_pad=5):
-        """Standardized visual header for grouped controls."""
-        Label(
-            self, text=text, font=('', 10, 'bold')
-        ).grid(row=row, column=0, sticky=tk.W, pady=(top_pad, 5))
+    def add_section_header(
+        self,
+        row: int,
+        text: str,
+        top_pad: int = 0,
+        icon: Optional[str] = None,
+        right_widget: Optional[Union[tk.Widget, Callable]] = None,
+        divider: bool = False,
+        columnspan: int = 1,
+    ):
+        """Standardized visual header for grouped card controls."""
+        return self.add_header(
+            row=row,
+            title=text,
+            icon=icon,
+            right_widget=right_widget,
+            divider=divider,
+            columnspan=columnspan,
+            pady=(top_pad, 6),
+        )
 
-    def add_label_slider(self, row, label_text, variable, from_, to, resolution=1.0, command=None):
-        """
-        Creates and grids a standardized Label + LabelSlider stack.
-        
+    def add_label_slider(
+        self,
+        row: int,
+        label_text: str,
+        variable,
+        from_,
+        to,
+        resolution=1.0,
+        command=None,
+        inline: bool = True,
+        label_width: Optional[int] = None,
+        columnspan: int = 1,
+    ):
+        """Create and grid a standardized Label + LabelSlider control.
+
         Args:
-            row (int): The current grid row index to placement.
-            label_text (str): Descriptive text above the slider.
-            variable (tk.Variable): The Tkinter variable to bind.
-            from_ (float): Minimum value.
-            to (float): Maximum value.
-            resolution (float): Step size for the spinbox.
-            command (callable): Optional callback when the slider is moved.
-                                Note: Scale passes the new value as a string to the command.
+            row: Grid row index.
+            label_text: Descriptive text for the slider.
+            variable: Tkinter variable to bind.
+            from_: Minimum value.
+            to: Maximum value.
+            resolution: Step size for rounding and the spinbox.
+            command: Optional callback when the value changes.
+            inline: If True (default), places label, scale, and spinbox on one row.
+                If False, stacks the label above the slider row.
+            label_width: Optional fixed character width for aligning inline labels.
+            columnspan: Number of card columns spanned by this row.
         """
-        # Detail descriptor label
-        Label(
-            self, text=label_text, font=('', 10)
-        ).grid(row=row, column=0, sticky=tk.W, pady=0, padx=0)
-        
-        # The scale + spinbox composite
-        slider = LabelSlider(self, variable=variable, from_=from_, to=to, resolution=resolution, command=command)
-        slider.grid(row=row+1, column=0, sticky=tk.EW, pady=0, padx=0)
-        
-        return slider
+        if inline:
+            row_frame = Frame(self, style="CardInner.TFrame")
+            row_frame.grid(row=row, column=0, columnspan=columnspan, sticky=tk.EW, pady=3)
+            row_frame.columnconfigure(0, weight=0)
+            row_frame.columnconfigure(1, weight=1)
 
+            lbl_kwargs = {"text": label_text, "style": "CardBold.TLabel", "anchor": tk.W}
+            if label_width is not None:
+                lbl_kwargs["width"] = label_width
+            Label(row_frame, **lbl_kwargs).grid(row=0, column=0, sticky=tk.W, padx=(0, 6))
+
+            slider = LabelSlider(
+                row_frame,
+                variable=variable,
+                from_=from_,
+                to=to,
+                resolution=resolution,
+                command=command,
+            )
+            slider.grid(row=0, column=1, sticky=tk.EW)
+            return slider
+
+        Label(
+            self,
+            text=label_text,
+            style="CardBold.TLabel",
+            anchor=tk.W,
+        ).grid(row=row, column=0, columnspan=columnspan, sticky=tk.W, pady=(2, 2))
+
+        slider = LabelSlider(
+            self,
+            variable=variable,
+            from_=from_,
+            to=to,
+            resolution=resolution,
+            command=command,
+        )
+        slider.grid(row=row + 1, column=0, columnspan=columnspan, sticky=tk.EW, pady=(0, 2))
+        return slider

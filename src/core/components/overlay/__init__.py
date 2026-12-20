@@ -23,6 +23,7 @@ class OverlayControls(BaseOverlayControl):
             overlay=GradientOverlay(context=context, x=10, y=10, anchor='ne'),
             title="Overlay",
             param_key="overlay_gradient_visible",
+            icon="layers",
             **kwargs,
         )
 
@@ -32,7 +33,7 @@ class OverlayControls(BaseOverlayControl):
 
     def _build_controls(self) -> None:
         self._step_var = tk.DoubleVar(value=self.params.get('gradient_step', 0.0))
-        self.add_label_slider(self.current_row, "Gradient Step (°C):", self._step_var, 0.0, 10.0, 0.1, self._on_step_changed)
+        self.add_label_slider(self.current_row, "Gradient Step (°C):", self._step_var, 0.0, 10.0, 0.1, self._on_step_changed, inline=False)
 
     def _on_step_changed(self, event=None) -> None:
         try:
@@ -91,6 +92,5 @@ class PluginClass(SystemComponent):
     def get_ui(self, parent_widget, zone):
         if zone == 'left_sidebar':
             self.ui = OverlayControls(parent_widget, self.context)
-            self.ui.pack(fill=tk.X, expand=False)
             return self.ui
         return None
