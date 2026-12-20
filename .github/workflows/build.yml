@@ -1,0 +1,260 @@
+name: Build & Package
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Create a Draft GitHub Release with compiled packages'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  PYTHON_VERSION: '3.14'
+
+jobs:
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  build-windows:
+    name: Build Windows (x64 .zip)
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-win.txt
+            requirements-build.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-win.txt -r requirements-build.txt
+
+      - name: Verify runtime imports
+        run: python -c "import tkinter, cv2, PIL.ImageTk, pandas, openpyxl; print('Tk', tkinter.TkVersion)"
+
+      - name: Build Windows portable archive
+        env:
+          PYTHON: python
+        run: pwsh -File packaging/build_win.ps1
+
+      - name: Verify ZIP contents
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zipFile = Get-ChildItem -Path dist -Filter 'ThermaliZed_Win_x64_v*.zip' | Select-Object -First 1
+          if (-not $zipFile) { throw 'Windows ZIP artifact not found in dist/' }
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zipFile.FullName)
+          try {
+            $entries = $archive.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
+            foreach ($required in @('ThermaliZed/ThermaliZed.exe', 'VERSION', 'plugins/')) {
+              if (-not ($entries | Where-Object { $_ -like "*$required*" })) {
+                throw "Missing expected entry '$required' in $($zipFile.Name)"
+              }
+            }
+            Write-Host "Verified $($zipFile.Name) ($($entries.Count) entries)"
+          } finally {
+            $archive.Dispose()
+          }
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: thermalized-windows-x64
+          path: dist/ThermaliZed_Win_x64_v*.zip
+          retention-days: 30
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS (${{ matrix.arch }} .dmg)
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-mac.txt
+            requirements-build.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-mac.txt -r requirements-build.txt
+
+      - name: Verify runtime imports
+        run: python -c "import tkinter, objc, AVFoundation, cv2, PIL.ImageTk, pandas, openpyxl; print('Tk', tkinter.TkVersion)"
+
+      - name: Build macOS DMG
+        env:
+          ARCH: ${{ matrix.arch }}
+          PYTHON: python
+        run: bash ./packaging/build_mac.sh
+
+      - name: Verify .app bundle
+        run: |
+          plutil -lint dist/ThermaliZed.app/Contents/Info.plist
+          file dist/ThermaliZed.app/Contents/MacOS/ThermaliZed
+          test -f dist/ThermaliZed.app/Contents/Resources/VERSION || test -f dist/ThermaliZed.app/Contents/Frameworks/VERSION
+          test -d dist/ThermaliZed.app/Contents/Resources/plugins || test -d dist/ThermaliZed.app/Contents/Frameworks/plugins
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: thermalized-macos-${{ matrix.arch }}
+          path: dist/ThermaliZed_Mac_${{ matrix.arch }}_v*.dmg
+          retention-days: 30
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux (amd64 .deb)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3-tk tk tcl tk-dev tcl-dev \
+            libgl1 libglib2.0-0 xvfb dpkg-dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Verify runtime imports
+        run: python -c "import tkinter, cv2, PIL.ImageTk, pandas, openpyxl; print('Tk', tkinter.TkVersion)"
+
+      - name: Build Debian package
+        env:
+          PYTHON: python
+        run: bash ./packaging/build_linux_deb.sh
+
+      - name: Smoke-test .deb package
+        run: |
+          DEB_FILE=$(ls dist/thermalized_*_amd64.deb | head -n 1)
+          dpkg-deb --info "${DEB_FILE}"
+          dpkg-deb --contents "${DEB_FILE}" | head -n 40
+          sudo apt-get install -y "./${DEB_FILE}"
+          xvfb-run -a /usr/bin/thermalized --help
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: thermalized-linux-amd64
+          path: dist/thermalized_*_amd64.deb
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    name: Create Draft GitHub Release
+    needs: [ build-windows, build-macos, build-linux ]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd release-assets
+          ls -lh
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Determine release metadata
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VERSION="$(tr -d '[:space:]' < VERSION)"
+            TAG="v${VERSION}"
+          fi
+          if [[ "${TAG}" =~ -(alpha|beta|rc) ]]; then
+            PRERELEASE="true"
+          else
+            PRERELEASE="false"
+          fi
+          echo "tag_name=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "prerelease=${PRERELEASE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: ThermaliZed ${{ steps.meta.outputs.tag_name }}
+          generate_release_notes: true
+          files: release-assets/*

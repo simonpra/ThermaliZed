@@ -1,15 +1,45 @@
 # -*- mode: python ; coding: utf-8 -*-
+import sys
+from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
-hiddenimports = ['cv2', 'PIL']
-hiddenimports += collect_submodules('src.core.components')
+APP_VERSION = Path('VERSION').read_text(encoding='utf-8').strip()
 
+hiddenimports = [
+    'cv2',
+    'numpy',
+    'PIL',
+    'PIL.ImageTk',
+    'PIL._tkinter_finder',
+    'tkinter',
+    'pandas',
+    'openpyxl',
+]
+hiddenimports += collect_submodules('src.core.components')
+hiddenimports += collect_submodules('src.utils.hud')
+hiddenimports += collect_submodules('src.gui')
+
+if sys.platform == 'darwin':
+    hiddenimports += [
+        'src.core.device.base',
+        'src.core.device.platforms.macos',
+        'src.core.device.platforms.macos_delegate',
+    ]
+else:
+    hiddenimports += [
+        'src.core.device.base',
+        'src.core.device.platforms.opencv_backend',
+    ]
 
 a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('plugins', 'plugins'), ('src/core/components', 'src/core/components')],
+    datas=[
+        ('VERSION', '.'),
+        ('plugins', 'plugins'),
+        ('src/core/components', 'src/core/components'),
+    ],
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
@@ -26,10 +56,11 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name='ThermaliZed',
+    icon='thermalized.png' if sys.platform == 'win32' else None,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -42,16 +73,23 @@ coll = COLLECT(
     a.binaries,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name='ThermaliZed',
 )
-app = BUNDLE(
-    coll,
-    name='ThermaliZed.app',
-    icon='./thermalized.icns',
-    bundle_identifier=None,
-    info_plist={
-        'NSCameraUsageDescription': 'ThermaliZed requires camera access to view and process thermal USB video streams.',
-    },
-)
+
+if sys.platform == 'darwin':
+    app = BUNDLE(
+        coll,
+        name='ThermaliZed.app',
+        icon='./thermalized.icns',
+        bundle_identifier='com.simonpra.thermalized',
+        info_plist={
+            'CFBundleShortVersionString': APP_VERSION,
+            'CFBundleVersion': APP_VERSION,
+            'NSCameraUsageDescription': (
+                'ThermaliZed requires camera access to view and process '
+                'thermal USB video streams.'
+            ),
+        },
+    )

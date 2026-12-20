@@ -61,6 +61,37 @@ python -m unittest discover -s tests -v
 | `tests/test_recorder_player.py` | `RecordingPlayer`: indexing, truncated files, pause / step / seek |
 | `tests/test_read_trv.py` | `tools/read_trv.py` validation and export |
 
+## Building & CI Releases
+
+Install build dependencies once:
+
+```bash
+pip install -r requirements-build.txt
+```
+
+Build scripts live in [`packaging/`](../packaging/) and all use `ThermaliZed.spec` and `VERSION`:
+
+- **Windows (portable `.zip`)**:
+  ```powershell
+  pwsh -File packaging/build_win.ps1
+  ```
+- **macOS (`.dmg`, auto-detects `arm64` / `x64`)**:
+  ```bash
+  ./packaging/build_mac.sh
+  ```
+- **Linux (`amd64` `.deb`)**:
+  ```bash
+  ./packaging/build_linux_deb.sh
+  ```
+  On Linux, accessing USB thermal cameras (`/dev/video*`) may require adding your user to the `video` group (`sudo usermod -aG video $USER`, then log out and back in).
+
+### GitHub Actions CI
+
+The workflow in [`.github/workflows/build.yml`](../.github/workflows/build.yml):
+
+- Runs unit tests and builds **Windows (`x64` `.zip`)**, **macOS (`arm64` + `x64` `.dmg`)**, and **Linux (`amd64` `.deb`)** on every push to `main`, uploading all 4 packages as Workflow Artifacts (30-day retention).
+- Additionally creates a **Draft GitHub Release** (with `SHA256SUMS.txt`) when a `v*` tag is pushed or when triggered manually with `create_release=true`.
+
 ## Tools
 
 `tools/read_trv.py` validates a `.trv` recording and can export every frame as `.npz` (same keys as a Snapshot file):
