@@ -56,8 +56,9 @@ class MacOSDeviceBackend(BaseDeviceBackend):
         """
         Filter out devices that are simple webcam.
         Using the resolution ratio to filter out devices.
-        TC001 resolution ratio is 1.5 (384/256), wich is 2 384x128 standard 16/9 supperposed,
-        to be "merged" togheter to create the final 16bits image.
+        TC001 256x384 mode has a height/width ratio of 1.5 (384/256): two stacked
+        256x192 (4:3) buffers — the onboard ISP YUY2 thermal preview on top and
+        the 14-in-16-bit radiometric temperature array on the bottom.
         Webcam resolution ratio is 16/9 (1.777...) or 4/3 (1.333...).
         """
         for fmt in device.formats():

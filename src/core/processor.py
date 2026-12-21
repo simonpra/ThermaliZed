@@ -67,11 +67,12 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
              print(f"Processor Error: Stride ({stride}) < Width*BPP ({width*bytes_per_pixel})")
              return None, {}, {}
 
-        # The thermal frame is usually packed with regular image data.
-        # The fisrt half is the visual feed. It contains a standard 8-bit/pixel (or YUYV mapped)
-        # auto-scaled grayscale image. The camera generates this top half so it can function
-        # as a plug-and-play webcam recognized as a USB Video Class (UVC) device by the OS.
-        # The bottom half contains the raw 16-bit per pixel data from the sensor.
+        # The TC001 256x384 YUY2 frame stacks two 256x192 buffers from the same sensor:
+        # - Top half (rows 0..191): onboard ISP-processed thermal preview in YUY2
+        #   (8-bit luma with hardware 2D/3D denoising & non-linear AGC; U=V=128 by default).
+        # - Bottom half (rows 192..383): radiometric temperature data (IRPROC_SRC_FMT_Y14),
+        #   14-bit Kelvin*16 stored in bits 15..2 of a little-endian uint16 (bits 1..0 = 00,
+        #   so raw = Kelvin*64 in 0.0625 C steps). Reading directly as <u2 is exact.
         thermal_h = height // 2 # e.g., 192 for the TC001
         thermal_w = width       # e.g., 256 for the TC001
 
@@ -86,15 +87,17 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
         # Reshape into a 3D array: (Height, Width, BytesPerPixel)
         frame_packed_reshaped = frame_raw_useful.reshape((height, width, bytes_per_pixel))
 
-        # Extract thermal data (the bottom half of the image)
-        # Note: We ignore the visual data ('imdata' in the top half) for thermal processing
+        # Extract radiometric thermal data (bottom half of the frame).
+        # Note: The top half (onboard ISP YUY2 preview) is currently unused for display
+        # so that ThermaliZed has full control over leveling and 16-bit pipeline plugins.
         thdata = frame_packed_reshaped[thermal_h:, :, :] # Shape: (192, 256, 2)
 
-        # --- Interpretation as 16-bit Little Endian ---
+        # --- Interpretation as 16-bit Little Endian (14-bit Y14 in bits 15..2) ---
         if not thdata.flags['C_CONTIGUOUS']:
             thdata = thdata.copy() # Ensure contiguous memory layout for .view() operation
         
-        # Interpret the two 8-bit bytes as one 16-bit unsigned integer (little-endian)
+        # Interpret the two 8-bit bytes as one 16-bit unsigned integer (little-endian).
+        # Bits 1..0 are zero-padded by the sensor (raw % 4 == 0), so no bit-masking is needed.
         raw_thermal_16bit = thdata.view('<u2').reshape(thermal_h, thermal_w)
 
         # TC001/TS001 cameras emit an all-0x8000 placeholder while the sensor
