@@ -19,6 +19,7 @@ ThermaliZed is a developer-first tool designed for researchers, engineers, and R
 - Manipulate 16-bit thermal data without compression loss
 - Adjust temperature bounds, contrast, and color palettes interactively
 - Interactively hover and pin individual sensor pixels to read their temperature
+- Correct sensor spatial gradients and optical shading with interactive Gradient and Flat-Field calibration
 - Record the raw 16-bit stream losslessly to `.trv` files and replay it with play/pause, frame stepping and a seek timeline
 - Easily build and integrate custom data processing plugins
 - Prototype thermal analysis pipelines in real time
@@ -38,6 +39,16 @@ The built-in **Video Recorder** panel (left sidebar) saves the raw sensor stream
   ```
 
 👉 Details and the file format: [docs/RECORDER.md](docs/RECORDER.md)
+
+## Spatial Calibration
+
+The built-in **Calibration** panel (bottom of the left sidebar) corrects spatial temperature gradients and lens shading on 16-bit radiometric data before normalization and temperature readouts:
+
+- **Flat-Field Mode**: point the camera close to a uniform, matte, non-reflective surface and click **Capture Uniform Frame** (averages 8 live frames, with adjustable smoothing $\sigma$).
+- **Gradient Mode**: click **Calibrate on Canvas** to drag **A → B** handles directly across a gradient (or click **Auto-Fit Plane** for a 1-click least-squares fit).
+- **Auto-Load Persistence**: profiles save as `.npz` files in `calibrations/` and auto-load on startup; raw snapshots and recordings remain untouched.
+
+👉 Full calibration guide, tips & limitations: [docs/CALIBRATION.md](docs/CALIBRATION.md)
 
 ## Plugin System
 
@@ -67,14 +78,15 @@ main.py
     ├── EventBus                # Pub/sub + sequential pipeline
     ├── ThermalDeviceManager    # Cross-platform device backend
     └── Plugins (auto-discovered)
-         ├── src/core/components/   # Built-in: renderer, controls, overlays, snapshot, recorder
+         ├── src/core/components/   # Built-in: renderer, controls, overlays, snapshot, recorder, calibration
          └── plugins/               # External: image_enhancement, temp_overlay, interactive_canvas
 
 tools/read_trv.py               # CLI validator / exporter for .trv recordings
 
 Processing Pipeline (per frame):
   FRAME_READY → processor.py
-      ├── RAW_FRAME_PIPELINE   (16-bit uint16 — modifiable)
+      ├── CALIBRATION_PIPELINE (16-bit uint16 — radiometric offset before stats/overlays)
+      ├── RAW_FRAME_PIPELINE   (16-bit uint16 — visual enhancement)
       ├── IMAGE_PIPELINE       (8-bit BGR heatmap — modifiable)
       └── HUD_DRAW             (canvas + bbox + raw_payload — overlay hook)
 
@@ -119,6 +131,8 @@ Plugin dev guide: [docs/PLUGIN.md](docs/PLUGIN.md)
 HUD Engine internals and plugin drawing API: [docs/HUD_ENGINE.md](docs/HUD_ENGINE.md)
 
 Recorder, playback and `.trv` file format: [docs/RECORDER.md](docs/RECORDER.md)
+
+Spatial calibration workflows, tips & pipeline internals: [docs/CALIBRATION.md](docs/CALIBRATION.md)
 
 ## Examples
 

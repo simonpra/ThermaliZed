@@ -99,6 +99,7 @@ class PluginClass(SystemComponent):
         # ── Shared state ──────────────────────────────────────────────
         # Reference to the canvas widget (set on first HUD_DRAW).
         self._canvas:    Optional[tk.Canvas]          = None
+        self._bind_ids:  list[tuple[str, str]]        = []
         # Latest 16-bit sensor frame for temperature look-up.
         self._raw_16bit = None
 
@@ -126,22 +127,30 @@ class PluginClass(SystemComponent):
 
         self._unbind_canvas()
         self._canvas = canvas
-        canvas.bind("<Motion>",   self._on_motion)
-        canvas.bind("<Button-1>", self._on_click)
-        canvas.bind("<Button-3>", self._on_right_click)
-        canvas.bind("<Leave>",    self._on_leave)
+        self._bind_ids = [
+            ("<Motion>",   canvas.bind("<Motion>",   self._on_motion, add="+")),
+            ("<Button-1>", canvas.bind("<Button-1>", self._on_click, add="+")),
+            ("<Button-3>", canvas.bind("<Button-3>", self._on_right_click, add="+")),
+            ("<Leave>",    canvas.bind("<Leave>",    self._on_leave, add="+")),
+        ]
 
     def _unbind_canvas(self) -> None:
         if self._canvas is None:
             return
-        try:
-            self._canvas.unbind("<Motion>")
-            self._canvas.unbind("<Button-1>")
-            self._canvas.unbind("<Button-3>")
-            self._canvas.unbind("<Leave>")
-        except tk.TclError:
-            pass
+        for seq, funcid in self._bind_ids:
+            try:
+                self._canvas.unbind(seq, funcid)
+            except tk.TclError:
+                pass
+        self._bind_ids = []
         self._canvas = None
+
+    def _canvas_busy(self) -> bool:
+        """Return True when another tool owns canvas pointer interactions."""
+        if self.context is None:
+            return False
+        owner = self.context.state.get("canvas_interaction_owner")
+        return owner not in (None, "interactive_canvas")
 
     # ------------------------------------------------------------------
     # Mouse event handlers  (Layer A)
@@ -152,7 +161,11 @@ class PluginClass(SystemComponent):
         Translate canvas coords → sensor pixel and mark TickEngine dirty.
         The actual redraw happens in the tick callback, not here.
         """
-        if self._hud is None:
+        if self._hud is None or self._canvas_busy():
+            if self._hovered is not None:
+                self._hovered = None
+                if self._tick is not None:
+                    self._tick.mark_dirty()
             return
         new_pixel = self._hud.canvas_to_sensor(event.x, event.y)
         if new_pixel != self._hovered:
@@ -162,7 +175,7 @@ class PluginClass(SystemComponent):
 
     def _on_click(self, event: tk.Event) -> None:
         """Pin/move the selection to the currently hovered pixel."""
-        if self._hud is None:
+        if self._hud is None or self._canvas_busy():
             return
         result = self._hud.canvas_to_sensor(event.x, event.y)
         if result is not None:
@@ -180,7 +193,9 @@ class PluginClass(SystemComponent):
 
     def _on_right_click(self, event: tk.Event) -> None:
         """Clear the pinned selection and force an immediate redraw."""
-        self._selected = None
+        if self._canvas_busy():
+            return
+        self._selected = ()
         self._draw_selection()
 
     def _on_leave(self, event: tk.Event) -> None:

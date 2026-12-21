@@ -7,6 +7,8 @@ class SystemComponent:
     have its UI injected and its events wired up.
     """
     
+    ui_order = 0
+
     def on_load(self, context):
         """
         Lifecycle hook: Called automatically when the component is discovered.
