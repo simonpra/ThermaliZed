@@ -119,7 +119,11 @@ class ThermalApp(tk.Tk):
         Iterates over discovered plugins within the AppContext and asks each
         plugin to voluntarily inject UI components into available layout zones.
         """
-        for plugin in self.context.plugins:
+        ordered_plugins = sorted(
+            self.context.plugins,
+            key=lambda p: getattr(p, 'ui_order', 0),
+        )
+        for plugin in ordered_plugins:
             for zone_name, zone_frame in self.zones.items():
                 
                 # If this zone is a ScrollableFrame, plugins must attach to its inner content frame

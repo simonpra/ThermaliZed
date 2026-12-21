@@ -106,6 +106,22 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
         if np.all(raw_thermal_16bit == 0x8000):
             return None, {}, {'frame_status': 'calibrating'}
 
+        uncalibrated_raw_16bit = raw_thermal_16bit.copy()
+
+        # --- Plugin Pipeline: CALIBRATION_PIPELINE ---
+        # Fired *before* `original_raw_16bit` is frozen so radiometric calibration
+        # (e.g. spatial gradient or flat-field offset correction) consistently
+        # affects auto-normalization, min/max Celsius stats, and all HUD/overlay
+        # temperature readouts. Subscribers receive:
+        #   data : np.ndarray  – current 16-bit array (shape: thermal_h × thermal_w, dtype uint16)
+        #   raw  : np.ndarray  – uncalibrated 16-bit sensor array (never mutated)
+        if event_bus is not None:
+            raw_thermal_16bit = event_bus.pipeline(
+                'CALIBRATION_PIPELINE',
+                raw_thermal_16bit,
+                raw=uncalibrated_raw_16bit,
+            )
+
         original_raw_16bit = raw_thermal_16bit.copy()
 
         # --- Plugin Pipeline: RAW_FRAME_PIPELINE ---
@@ -195,6 +211,7 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
             raw_payload = {
                 '8bit':  heatmap_scaled.copy(),
                 '16bit': original_raw_16bit,
+                'uncalibrated_16bit': uncalibrated_raw_16bit,
                 'thermal_info': thermal_info.copy(),
             }
             # IMAGE_PIPELINE - Plugins can modify the final output image.
