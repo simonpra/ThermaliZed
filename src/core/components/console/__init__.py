@@ -51,7 +51,7 @@ class ConsoleFrame(tk.Frame):
             self.inner,
             textvariable=self.status_var,
             bg=SIDEBAR_PALETTE["CONSOLE_BG"],
-            fg="#334155",
+            fg=SIDEBAR_PALETTE["CONSOLE_STATUS_FG"],
             font=FONTS["mono"],
             anchor=tk.W,
         )
@@ -71,7 +71,7 @@ class ConsoleFrame(tk.Frame):
             state='disabled',
             bg=SIDEBAR_PALETTE["CONSOLE_TEXT_BG"],
             fg=SIDEBAR_PALETTE["TEXT_BODY"],
-            selectbackground='#DBEAFE',
+            selectbackground=SIDEBAR_PALETTE["SELECTION_BG"],
             selectforeground=SIDEBAR_PALETTE["TEXT_PRIMARY"],
             relief='flat',
             borderwidth=0,

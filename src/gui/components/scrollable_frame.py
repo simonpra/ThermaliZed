@@ -10,6 +10,8 @@ from src.gui.components.frame import Frame
 from src.gui.components.scrollbar import Scrollbar
 from src.gui.theme import SIDEBAR_PALETTE
 
+_SCROLL_WHEEL_TAG = "ThermaliZedScrollWheel"
+
 
 def _is_descendant(widget: Optional[tk.Misc], ancestor: tk.Misc) -> bool:
     cur = widget
@@ -32,26 +34,51 @@ def _find_scrollable_ancestor(root: tk.Misc, widget: Optional[tk.Misc]) -> Optio
     return None
 
 
-def _dispatch_root_mousewheel(root: tk.Misc, event: tk.Event) -> Optional[str]:
+def _dispatch_root_mousewheel(root: tk.Misc, event: tk.Event, touchpad: bool = False) -> Optional[str]:
     frames: list[ScrollableFrame] = getattr(root, "_scrollable_frames", [])
     if not frames:
         return None
 
+    # Resolve the widget under the pointer. On macOS the event may be delivered
+    # to the focused widget (or a str path) rather than the hovered one, so the
+    # pointer position is authoritative.
     target = None
-    x_root = getattr(event, "x_root", None)
-    y_root = getattr(event, "y_root", None)
-    if x_root is not None and y_root is not None:
-        try:
-            target = root.winfo_containing(x_root, y_root)
-        except (tk.TclError, KeyError):
-            target = None
-    if target is None:
+    try:
+        x_root = getattr(event, "x_root", None)
+        y_root = getattr(event, "y_root", None)
+        if x_root is None or y_root is None or not isinstance(x_root, int):
+            x_root, y_root = root.winfo_pointerxy()
+        target = root.winfo_containing(x_root, y_root)
+    except (tk.TclError, KeyError):
+        target = None
+    if target is None or isinstance(target, str):
         target = getattr(event, "widget", None)
-
+    if isinstance(target, str):
+        try:
+            target = root.nametowidget(target)
+        except (KeyError, tk.TclError):
+            target = None
     sf = _find_scrollable_ancestor(root, target)
     if sf is None:
         return None
+    if touchpad:
+        return sf.handle_touchpad(event)
     return sf.handle_mousewheel(event)
+
+
+def _register_scroll_widget(root: tk.Misc, widget: tk.Misc) -> None:
+    if _find_scrollable_ancestor(root, widget) is None:
+        return
+
+    tags = widget.bindtags()
+    if _SCROLL_WHEEL_TAG not in tags:
+        widget.bindtags((_SCROLL_WHEEL_TAG, *tags))
+
+
+def _register_scroll_widget_tree(root: tk.Misc, widget: tk.Misc) -> None:
+    _register_scroll_widget(root, widget)
+    for child in widget.winfo_children():
+        _register_scroll_widget_tree(root, child)
 
 
 def _install_root_dispatcher(root: tk.Misc) -> None:
@@ -62,20 +89,31 @@ def _install_root_dispatcher(root: tk.Misc) -> None:
     def _handler(event: tk.Event):
         return _dispatch_root_mousewheel(root, event)
 
+    def _on_widget_map(event: tk.Event) -> None:
+        widget = getattr(event, "widget", None)
+        if widget is not None:
+            _register_scroll_widget(root, widget)
+
+    def _touchpad_handler(event: tk.Event):
+        return _dispatch_root_mousewheel(root, event, touchpad=True)
+
     for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        root.bind_class(_SCROLL_WHEEL_TAG, seq, _handler, add="+")
         root.bind_all(seq, _handler, add="+")
+    # Tk 9 reports touchpad scrolling as <TouchpadScroll> instead of <MouseWheel>.
+    try:
+        root.bind_class(_SCROLL_WHEEL_TAG, "<TouchpadScroll>", _touchpad_handler, add="+")
+        root.bind_all("<TouchpadScroll>", _touchpad_handler, add="+")
+    except tk.TclError:
+        pass
+    root.bind_all("<Map>", _on_widget_map, add="+")
 
     # Prevent unfocused Combobox / Spinbox inside a ScrollableFrame from mutating
     # their value on mouse-wheel; forward the scroll event to the sidebar instead.
     for cls_name in ("TCombobox", "TSpinbox"):
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             def _guard(event: tk.Event, _root=root):
-                w = getattr(event, "widget", None)
-                sf = _find_scrollable_ancestor(_root, w)
-                if sf is not None:
-                    sf.handle_mousewheel(event)
-                    return "break"
-                return None
+                return _dispatch_root_mousewheel(_root, event)
 
             root.bind_class(cls_name, seq, _guard)
 
@@ -138,6 +176,7 @@ class ScrollableFrame(Frame):
             frames = []
             setattr(self._root_win, "_scrollable_frames", frames)
         frames.append(self)
+        _register_scroll_widget_tree(self._root_win, self)
 
         self.bind("<Destroy>", self._on_destroy, add="+")
 
@@ -186,6 +225,24 @@ class ScrollableFrame(Frame):
         content_h = bbox[3] - bbox[1]
         view_h = self.canvas.winfo_height()
         return content_h > view_h
+
+    def handle_touchpad(self, event: tk.Event) -> str:
+        """Handle Tk 9 <TouchpadScroll>: %D packs signed 16-bit dx (high) / dy (low)."""
+        if not self.canvas.winfo_exists():
+            return "break"
+        if not self._has_overflow():
+            self.canvas.yview_moveto(0.0)
+            return "break"
+        packed = int(getattr(event, "delta", 0) or 0)
+        dy = packed & 0xFFFF
+        if dy >= 0x8000:
+            dy -= 0x10000
+        if dy:
+            bbox = self.canvas.bbox("all")
+            total = max(1, bbox[3] - bbox[1])
+            top, _bottom = self.canvas.yview()
+            self.canvas.yview_moveto(max(0.0, top - dy / total))
+        return "break"
 
     def handle_mousewheel(self, event: tk.Event) -> str:
         """Scroll the canvas in response to a mouse-wheel or touchpad event."""
