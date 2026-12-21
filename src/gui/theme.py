@@ -1,4 +1,4 @@
-"""Modern light-card ttk theme engine using Pillow 9-slice scalable elements."""
+"""Adaptive light/dark ttk theme engine using Pillow 9-slice scalable elements."""
 
 from __future__ import annotations
 
@@ -6,12 +6,14 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 from typing import Optional
+import os
+import subprocess
 
 from PIL import Image, ImageColor, ImageDraw, ImageTk
 
 SIDEBAR_WIDTH = 350
 
-SIDEBAR_PALETTE: dict[str, str] = {
+LIGHT_PALETTE: dict[str, str] = {
     "SIDEBAR_BG": "#EEF1F6",
     "CARD_BG": "#F8FAFC",
     "CARD_BORDER": "#D3DBE6",
@@ -51,8 +53,126 @@ SIDEBAR_PALETTE: dict[str, str] = {
     "CONSOLE_BG": "#F8FAFC",
     "CONSOLE_TEXT_BG": "#FFFFFF",
     "CONSOLE_BORDER": "#D3DBE6",
+    "SELECTION_BG": "#DBEAFE",
+    "CONSOLE_STATUS_FG": "#334155",
 }
 
+DARK_PALETTE: dict[str, str] = {
+    "SIDEBAR_BG": "#111827",
+    "CARD_BG": "#1F2937",
+    "CARD_BORDER": "#374151",
+    "DIVIDER": "#374151",
+    "TEXT_PRIMARY": "#F9FAFB",
+    "TEXT_BODY": "#E5E7EB",
+    "TEXT_MUTED": "#9CA3AF",
+    "TEXT_DISABLED": "#6B7280",
+    "ACCENT": "#60A5FA",
+    "ACCENT_HOVER": "#93C5FD",
+    "ACCENT_PRESSED": "#3B82F6",
+    "ACCENT_DISABLED": "#334155",
+    "DANGER": "#EF4444",
+    "DANGER_HOVER": "#F87171",
+    "DANGER_PRESSED": "#DC2626",
+    "BTN_BG": "#374151",
+    "BTN_HOVER": "#4B5563",
+    "BTN_PRESSED": "#1F2937",
+    "BTN_BORDER": "#4B5563",
+    "BTN_DISABLED_BG": "#272F3D",
+    "BTN_DISABLED_BORDER": "#374151",
+    "INPUT_BG": "#111827",
+    "INPUT_BORDER": "#4B5563",
+    "INPUT_FOCUS_BORDER": "#60A5FA",
+    "SLIDER_TRACK": "#4B5563",
+    "BADGE_NEUTRAL_BG": "#374151",
+    "BADGE_NEUTRAL_DOT": "#9CA3AF",
+    "BADGE_NEUTRAL_FG": "#E5E7EB",
+    "BADGE_OK_BG": "#14532D",
+    "BADGE_OK_DOT": "#4ADE80",
+    "BADGE_OK_FG": "#BBF7D0",
+    "BADGE_ERR_BG": "#7F1D1D",
+    "BADGE_ERR_DOT": "#F87171",
+    "BADGE_ERR_FG": "#FECACA",
+    "SCROLL_THUMB": "#6B7280",
+    "SCROLL_THUMB_HOVER": "#9CA3AF",
+    "CONSOLE_BG": "#111827",
+    "CONSOLE_TEXT_BG": "#0B1120",
+    "CONSOLE_BORDER": "#374151",
+    "SELECTION_BG": "#1E3A8A",
+    "CONSOLE_STATUS_FG": "#CBD5E1",
+}
+
+SIDEBAR_PALETTE: dict[str, str] = dict(LIGHT_PALETTE)
+
+
+def detect_system_theme() -> str:
+    """Return ``"dark"`` or ``"light"`` for the current OS appearance."""
+    if sys.platform == "darwin":
+        try:
+            result = subprocess.run(
+                ["defaults", "read", "-g", "AppleInterfaceStyle"],
+                capture_output=True,
+                text=True,
+                timeout=1,
+                check=False,
+            )
+            if result.returncode == 0:
+                return "dark" if result.stdout.strip().lower() == "dark" else "light"
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return "light"
+
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            ) as key:
+                value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+                return "light" if value else "dark"
+        except (ImportError, OSError):
+            pass
+        return "light"
+
+    for key in ("GTK_THEME", "QT_STYLE_OVERRIDE"):
+        value = os.environ.get(key, "")
+        if "dark" in value.lower():
+            return "dark"
+        if "light" in value.lower():
+            return "light"
+
+    color_scheme = os.environ.get("COLOR_SCHEME", "")
+    if color_scheme.lower() in ("dark", "prefer-dark"):
+        return "dark"
+    if color_scheme.lower() in ("light", "prefer-light"):
+        return "light"
+
+    try:
+        result = subprocess.run(
+            ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
+            capture_output=True,
+            text=True,
+            timeout=1,
+            check=False,
+        )
+        if result.returncode == 0:
+            value = result.stdout.strip().strip("'\"").lower()
+            if "dark" in value:
+                return "dark"
+            if "light" in value:
+                return "light"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "light"
+
+
+def set_theme_palette(mode: str) -> dict[str, str]:
+    """Activate a palette and return it."""
+    palette = DARK_PALETTE if mode == "dark" else LIGHT_PALETTE
+    SIDEBAR_PALETTE.clear()
+    SIDEBAR_PALETTE.update(palette)
+    return SIDEBAR_PALETTE
 
 def get_font_family() -> str:
     if sys.platform == "win32":
@@ -87,6 +207,7 @@ FONTS: dict[str, tuple] = {
 }
 
 _SUPERSAMPLE = 4
+_UNSET = object()
 
 
 def _rgb(hex_color: str) -> tuple[int, int, int, int]:
@@ -111,9 +232,11 @@ def _make_rounded_rect_img(
     radius: float,
     fill: str,
     outline: Optional[str] = None,
-    outer_bg: str = SIDEBAR_PALETTE["CARD_BG"],
+    outer_bg: Optional[str] = None,
     border_width: int = 1,
 ) -> ImageTk.PhotoImage:
+    if outer_bg is None:
+        outer_bg = SIDEBAR_PALETTE["CARD_BG"]
     s = _SUPERSAMPLE
     sw, sh = w * s, h * s
     img = Image.new("RGBA", (sw, sh), _rgb(outer_bg))
@@ -235,9 +358,13 @@ def _make_arrow_img(
     direction: str = "down",
     w: int = 18,
     h: int = 18,
-    color: str = SIDEBAR_PALETTE["TEXT_PRIMARY"],
-    bg: Optional[str] = SIDEBAR_PALETTE["INPUT_BG"],
+    color: Optional[str] = _UNSET,
+    bg: Optional[str] = _UNSET,
 ) -> ImageTk.PhotoImage:
+    if color is _UNSET:
+        color = SIDEBAR_PALETTE["TEXT_PRIMARY"]
+    if bg is _UNSET:
+        bg = SIDEBAR_PALETTE["INPUT_BG"]
     s = _SUPERSAMPLE
     sw, sh = w * s, h * s
     bg_rgba = _rgb(bg) if bg else (0, 0, 0, 0)
@@ -287,11 +414,18 @@ def _create_element(style: ttk.Style, name: str, *args, **kwargs) -> None:
         style.element_create(name, *args, **kwargs)
 
 
-def apply_theme(root: tk.Misc) -> None:
-    """Apply the modern light-card ThermaliZed ttk theme to *root* (idempotent)."""
-    if getattr(root, "_thermalized_theme_applied", False):
-        return
+def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
+    """Apply the ThermaliZed ttk theme for the detected system appearance."""
+    active_mode = mode if mode in ("light", "dark") else detect_system_theme()
+    if (
+        getattr(root, "_thermalized_theme_applied", False)
+        and getattr(root, "_thermalized_theme_mode", None) == active_mode
+    ):
+        return active_mode
+
+    set_theme_palette(active_mode)
     setattr(root, "_thermalized_theme_applied", True)
+    setattr(root, "_thermalized_theme_mode", active_mode)
 
     p = SIDEBAR_PALETTE
     style = ttk.Style(root)
@@ -743,3 +877,4 @@ def apply_theme(root: tk.Misc) -> None:
     # --- Console Styles ---
     style.configure("Console.TFrame", background=p["CONSOLE_BG"])
     style.configure("Console.TLabel", background=p["CONSOLE_BG"], foreground=p["TEXT_BODY"], font=FONTS["mono"])
+    return active_mode

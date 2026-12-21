@@ -22,7 +22,7 @@ class ThermalApp(tk.Tk):
         self.geometry("1120x780")
         self.minsize(880, 600)
         
-        # Apply modern light-card ttk theme before building any widgets
+        # Apply the system appearance before building any widgets
         apply_theme(self)
         
         # Build UI Zones FIRST before initializing context because plugins might need to attach immediately

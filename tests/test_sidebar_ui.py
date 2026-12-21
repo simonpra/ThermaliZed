@@ -17,7 +17,13 @@ from src.gui.components import (
 )
 from src.gui.components.scrollable_frame import _dispatch_root_mousewheel
 from src.gui.icons import AVAILABLE_ICONS, get_icon
-from src.gui.theme import SIDEBAR_PALETTE, apply_theme
+from src.gui.theme import (
+    DARK_PALETTE,
+    LIGHT_PALETTE,
+    SIDEBAR_PALETTE,
+    apply_theme,
+    detect_system_theme,
+)
 from src.core.components.console import ConsoleFrame
 
 
@@ -39,6 +45,61 @@ def _make_root() -> tk.Tk:
     root.withdraw()
     apply_theme(root)
     return root
+
+
+class TestSystemTheme(unittest.TestCase):
+    def test_palettes_have_matching_keys(self):
+        self.assertEqual(set(LIGHT_PALETTE), set(DARK_PALETTE))
+
+    def test_dark_palette_uses_dark_backgrounds(self):
+        self.assertEqual(DARK_PALETTE["SIDEBAR_BG"], "#111827")
+        self.assertEqual(DARK_PALETTE["CARD_BG"], "#1F2937")
+        self.assertNotEqual(DARK_PALETTE["TEXT_PRIMARY"], DARK_PALETTE["CARD_BG"])
+
+    def test_macos_dark_detection(self):
+        completed = SimpleNamespace(
+            returncode=0,
+            stdout="Dark\n",
+        )
+        with patch.object(sys, "platform", "darwin"), patch(
+            "src.gui.theme.subprocess.run",
+            return_value=completed,
+        ):
+            self.assertEqual(detect_system_theme(), "dark")
+
+    def test_macos_light_detection(self):
+        completed = SimpleNamespace(
+            returncode=0,
+            stdout="Light\n",
+        )
+        with patch.object(sys, "platform", "darwin"), patch(
+            "src.gui.theme.subprocess.run",
+            return_value=completed,
+        ):
+            self.assertEqual(detect_system_theme(), "light")
+
+    def test_linux_environment_dark_hint(self):
+        with patch.object(sys, "platform", "linux"), patch.dict(
+            os.environ,
+            {"GTK_THEME": "Adwaita:dark"},
+            clear=False,
+        ):
+            self.assertEqual(detect_system_theme(), "dark")
+
+    def test_linux_light_fallback(self):
+        with patch.object(sys, "platform", "linux"), patch.dict(
+            os.environ,
+            {
+                "GTK_THEME": "",
+                "QT_STYLE_OVERRIDE": "",
+                "COLOR_SCHEME": "",
+            },
+            clear=True,
+        ), patch(
+            "src.gui.theme.subprocess.run",
+            return_value=SimpleNamespace(returncode=1, stdout=""),
+        ):
+            self.assertEqual(detect_system_theme(), "light")
 
 
 @unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
@@ -189,6 +250,36 @@ class TestScrollableFrame(unittest.TestCase):
             res = _dispatch_root_mousewheel(self.root, SimpleNamespace(delta=-120, num=0, x_root=0, y_root=0, widget=labels[0]))
             self.assertEqual(res, "break")
             self.assertGreater(sf.canvas.yview()[0], 0.0)
+
+    def test_mousewheel_event_prefers_event_widget_to_root_coordinates(self):
+        sf = ScrollableFrame(self.root, width=350)
+        sf.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        outside = tk.Label(self.root, text="Outside")
+        outside.pack(side=tk.RIGHT)
+        labels = self._populate_tall(sf, count=12)
+
+        before = sf.canvas.yview()[0]
+        with patch.object(self.root, "winfo_containing", return_value=outside), patch.object(
+            sys, "platform", "darwin"
+        ):
+            labels[0].event_generate("<MouseWheel>", delta=-1)
+            self.root.update()
+
+        self.assertGreater(sf.canvas.yview()[0], before)
+
+    def test_mousewheel_routes_before_widget_class_handlers(self):
+        sf = ScrollableFrame(self.root, width=350)
+        sf.pack(fill=tk.BOTH, expand=True)
+        labels = self._populate_tall(sf, count=12)
+        labels[0].bind("<MouseWheel>", lambda _event: "break")
+        self.assertEqual(labels[0].bindtags()[0], "ThermaliZedScrollWheel")
+
+        before = sf.canvas.yview()[0]
+        with patch.object(sys, "platform", "darwin"):
+            labels[0].event_generate("<MouseWheel>", delta=-1)
+            self.root.update()
+
+        self.assertGreater(sf.canvas.yview()[0], before)
 
     def test_destroy_unregisters_cleanly(self):
         sf = ScrollableFrame(self.root, width=350)

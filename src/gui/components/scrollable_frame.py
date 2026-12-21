@@ -10,6 +10,8 @@ from src.gui.components.frame import Frame
 from src.gui.components.scrollbar import Scrollbar
 from src.gui.theme import SIDEBAR_PALETTE
 
+_SCROLL_WHEEL_TAG = "ThermaliZedScrollWheel"
+
 
 def _is_descendant(widget: Optional[tk.Misc], ancestor: tk.Misc) -> bool:
     cur = widget
@@ -37,21 +39,34 @@ def _dispatch_root_mousewheel(root: tk.Misc, event: tk.Event) -> Optional[str]:
     if not frames:
         return None
 
-    target = None
-    x_root = getattr(event, "x_root", None)
-    y_root = getattr(event, "y_root", None)
-    if x_root is not None and y_root is not None:
-        try:
-            target = root.winfo_containing(x_root, y_root)
-        except (tk.TclError, KeyError):
-            target = None
+    target = getattr(event, "widget", None)
     if target is None:
-        target = getattr(event, "widget", None)
-
+        x_root = getattr(event, "x_root", None)
+        y_root = getattr(event, "y_root", None)
+        if x_root is not None and y_root is not None:
+            try:
+                target = root.winfo_containing(x_root, y_root)
+            except (tk.TclError, KeyError):
+                target = None
     sf = _find_scrollable_ancestor(root, target)
     if sf is None:
         return None
     return sf.handle_mousewheel(event)
+
+
+def _register_scroll_widget(root: tk.Misc, widget: tk.Misc) -> None:
+    if _find_scrollable_ancestor(root, widget) is None:
+        return
+
+    tags = widget.bindtags()
+    if _SCROLL_WHEEL_TAG not in tags:
+        widget.bindtags((_SCROLL_WHEEL_TAG, *tags))
+
+
+def _register_scroll_widget_tree(root: tk.Misc, widget: tk.Misc) -> None:
+    _register_scroll_widget(root, widget)
+    for child in widget.winfo_children():
+        _register_scroll_widget_tree(root, child)
 
 
 def _install_root_dispatcher(root: tk.Misc) -> None:
@@ -62,8 +77,15 @@ def _install_root_dispatcher(root: tk.Misc) -> None:
     def _handler(event: tk.Event):
         return _dispatch_root_mousewheel(root, event)
 
+    def _on_widget_map(event: tk.Event) -> None:
+        widget = getattr(event, "widget", None)
+        if widget is not None:
+            _register_scroll_widget(root, widget)
+
     for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        root.bind_class(_SCROLL_WHEEL_TAG, seq, _handler, add="+")
         root.bind_all(seq, _handler, add="+")
+    root.bind_all("<Map>", _on_widget_map, add="+")
 
     # Prevent unfocused Combobox / Spinbox inside a ScrollableFrame from mutating
     # their value on mouse-wheel; forward the scroll event to the sidebar instead.
@@ -138,6 +160,7 @@ class ScrollableFrame(Frame):
             frames = []
             setattr(self._root_win, "_scrollable_frames", frames)
         frames.append(self)
+        _register_scroll_widget_tree(self._root_win, self)
 
         self.bind("<Destroy>", self._on_destroy, add="+")
 
