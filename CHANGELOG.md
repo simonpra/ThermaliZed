@@ -2,6 +2,27 @@
 
 All notable changes to the Thermal Viewer application will be documented in this file.
 
+## [0.2.3-alpha] - 2026-12-21
+
+### Added
+
+- **Radiometric Spatial Calibration System** (`src/core/components/calibration/`):
+  - **Gradient Mode**: interactive **Calibrate on Canvas** tool with draggable **A → B** handles (`CalibrationOverlay` on `LAYER_TOP`), live median patch sampling while dragging, 1-click **Auto-Fit Plane** (least-squares 2D linear plane fit), and manual **Gradient ΔT (°C)** fine-tuning.
+  - **Flat-Field Mode**: **Capture Uniform Frame** (averages 8 consecutive frames on live feed or 1 frame on frozen snapshots) with configurable Gaussian **Smoothing (σ)** to remove directional gradients and curved/radial lens shading.
+  - **App-Folder Persistence & Auto-Load**: saves compressed `.npz` profiles in `<app_folder>/calibrations/` and automatically reloads the last active profile on startup via `calibrations/calibration_config.json`.
+  - **`CALIBRATION_PIPELINE` Hook** (`src/core/processor.py`): runs upstream of normalization, min/max stats, and HUD readouts while preserving `uncalibrated_16bit` in `raw_payload` and keeping saved snapshots/recordings raw and non-destructive.
+  - **Unit Tests & Documentation**: `tests/test_calibration.py`, `docs/CALIBRATION.md`, and `TO-DOs.md` for deferred follow-ups (Global Offset & Hardware Shutter NUC).
+- **Plugin UI Ordering (`SystemComponent.ui_order`)**: stable-sorted sidebar mounting so the Calibration card sits cleanly at the bottom of the left sidebar after all other cards.
+
+### Changed
+
+- **CI Build Gating** (`.github/workflows/build.yml`): platform packaging jobs (`build-windows`, `build-macos`, `build-linux`) now run only on release/pre-release tags (`v*`) or manual `workflow_dispatch`, while unit tests continue to run on every push to `main`.
+- **Cooperative Canvas Interactions** (`plugins/interactive_canvas/__init__.py`): switched to `add="+"` bindings with stored `funcid`s and `context.state['canvas_interaction_owner']` coordination so dragging calibration handles never conflicts with pixel pinning.
+
+### Fixed
+
+- **ScrollableFrame Unit Test** (`tests/test_sidebar_ui.py`): updated mouse-wheel routing test to match pointer-based routing (`winfo_containing`) with widget fallback introduced for macOS Tk 9 touchpad scrolling.
+
 ## [0.2.2-alpha] - 2026-12-20
 
 ### Added

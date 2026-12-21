@@ -251,21 +251,41 @@ class TestScrollableFrame(unittest.TestCase):
             self.assertEqual(res, "break")
             self.assertGreater(sf.canvas.yview()[0], 0.0)
 
-    def test_mousewheel_event_prefers_event_widget_to_root_coordinates(self):
+    def test_mousewheel_event_prefers_pointer_position_and_falls_back_to_widget(self):
         sf = ScrollableFrame(self.root, width=350)
         sf.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         outside = tk.Label(self.root, text="Outside")
         outside.pack(side=tk.RIGHT)
         labels = self._populate_tall(sf, count=12)
 
+        # Pointer outside the sidebar should NOT scroll even if event was delivered to a child
         before = sf.canvas.yview()[0]
         with patch.object(self.root, "winfo_containing", return_value=outside), patch.object(
             sys, "platform", "darwin"
         ):
             labels[0].event_generate("<MouseWheel>", delta=-1)
             self.root.update()
+        self.assertEqual(sf.canvas.yview()[0], before)
 
-        self.assertGreater(sf.canvas.yview()[0], before)
+        # Pointer over the sidebar SHOULD scroll even if event was delivered to an outside widget
+        with patch.object(self.root, "winfo_containing", return_value=labels[0]), patch.object(
+            sys, "platform", "darwin"
+        ):
+            res = _dispatch_root_mousewheel(
+                self.root,
+                SimpleNamespace(delta=-1, num=0, x_root=10, y_root=10, widget=outside),
+            )
+            self.assertEqual(res, "break")
+        after_pointer = sf.canvas.yview()[0]
+        self.assertGreater(after_pointer, before)
+
+        # When winfo_containing returns None, fall back to event.widget
+        with patch.object(self.root, "winfo_containing", return_value=None), patch.object(
+            sys, "platform", "darwin"
+        ):
+            labels[0].event_generate("<MouseWheel>", delta=-1)
+            self.root.update()
+        self.assertGreater(sf.canvas.yview()[0], after_pointer)
 
     def test_mousewheel_routes_before_widget_class_handlers(self):
         sf = ScrollableFrame(self.root, width=350)
@@ -275,7 +295,9 @@ class TestScrollableFrame(unittest.TestCase):
         self.assertEqual(labels[0].bindtags()[0], "ThermaliZedScrollWheel")
 
         before = sf.canvas.yview()[0]
-        with patch.object(sys, "platform", "darwin"):
+        with patch.object(self.root, "winfo_containing", return_value=labels[0]), patch.object(
+            sys, "platform", "darwin"
+        ):
             labels[0].event_generate("<MouseWheel>", delta=-1)
             self.root.update()
 
