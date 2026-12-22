@@ -96,7 +96,7 @@ class PluginClass(SystemComponent):
         if self._hud is None or self._hud.canvas is not canvas:
             self._hud = HUDEngine(canvas)
 
-        # For conveniance
+        # For convenience
         hud = self._hud
 
         # Setup mapping
@@ -112,7 +112,8 @@ class PluginClass(SystemComponent):
         hud.draw_sensor_smart_text(sx=128, sy=96, text="Sensor Center")
 
     def on_unload(self, context):
-        # Good practice: clear the HUD when plugin is removed
+        # Always unsubscribe and clear the HUD when the plugin is unloaded
+        context.event_bus.unsubscribe("HUD_DRAW", self._on_hud_draw)
         if self._hud:
             self._hud.clear()
 ```

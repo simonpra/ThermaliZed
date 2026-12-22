@@ -31,11 +31,12 @@ The `state` dictionary is where the application stores its "now" information. Pl
 
 | Key                   | Type           | Purpose                                                               |
 | :-------------------- | :------------- | :-------------------------------------------------------------------- |
-| `'params'`            | `dict`         | Current processing parameters (e.g., colormap, contrast, gamma).      |
-| `'devices'`           | `list[str]`    | List of discovered thermal camera names.                              |
-| `'infos'`             | `dict`         | Real-time frame statistics (Min/Max/Center temperatures).             |
-| `'frozen_frame_data'` | `dict \| None` | If set, the app bypasses the live camera to display this data. |
-| `'rendered_frame'`    | `dict \| None` | Latest displayed heatmap (`{'rgb', 'bbox'}`), used by backdrop-blur overlays. |
+| `'params'`                   | `dict`         | Current processing parameters (e.g., `colormap_index`, `alpha`, `gamma`).                                    |
+| `'devices'`                  | `list[str]`    | List of discovered thermal camera names.                                                                     |
+| `'infos'`                    | `dict`         | Real-time frame statistics and display settings (`min_c`, `max_c`, `min_raw`, `max_raw`, `fps`, `proc_time_ms`). |
+| `'frozen_frame_data'`        | `dict \| None` | If set, the app bypasses the live camera to display this data.                                               |
+| `'rendered_frame'`           | `dict \| None` | Latest displayed heatmap (`{'rgb', 'bbox'}`), used by backdrop-blur overlays.                                |
+| `'canvas_interaction_owner'` | `str \| None`  | Active tool currently owning canvas pointer interactions (e.g., `'calibration'`), or `None`.                 |
 
 `frozen_frame_data` is a dict with `frame`, `width`, `height`, `stride`, `timestamp`. It is used for snapshots/files (no `source` key) and for **recording playback**, where a worker thread keeps replacing it and adds `source='playback'`, `frame_index` and `recorded_timestamp`. See [Recorder & Playback](./RECORDER.md).
 
@@ -93,10 +94,13 @@ The context uses Python reflection (`pkgutil` and `importlib`) to find plugins.
 
 When a module containing a `PluginClass` is discovered, the context:
 
-1.  **Instantiates** the class.
-2.  **Calls `on_load(self)`**, passing itself as the `context`.
-3.  **Appends** the instance to `self.plugins`.
-4.  **Registers** for cleanup during `on_unload(self)` if initialization fails.
+1.  **Checks `enabled`**: Skips the plugin if `PluginClass.enabled` is `False`.
+2.  **Instantiates** the class.
+3.  **Calls `on_load(self)`**, passing itself as the `context`.
+4.  **Appends** the instance to `self.plugins`.
+5.  **Calls `on_unload(self)`** immediately if `on_load` raises an exception, and again during application shutdown.
+
+When mounting UI zones, `ThermalApp` sorts `context.plugins` by `PluginClass.ui_order` (default `0`) before calling `get_ui(parent_widget, zone)`.
 
 ---
 

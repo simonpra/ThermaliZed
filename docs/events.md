@@ -6,7 +6,7 @@ The `EventBus` is the central communication hub for ThermaliZed. It enables a de
 
 The system utilizes two primary communication patterns:
 
-1.  **Publish/Subscribe (Pub/Sub)**: A one-to-many broadcast mechanism for events like `LOG_MESSAGE` or `APP_QUIT`.
+1.  **Publish/Subscribe (Pub/Sub)**: A one-to-many broadcast mechanism for events like `LOG_MESSAGE` or `METADATA_READY`.
 2.  **Pipeline**: A sequential processing chain where each subscriber can modify a data payload (e.g., `RAW_FRAME_PIPELINE`).
 
 ---
@@ -93,20 +93,28 @@ See the threading rules in [dev/SKILLS.md](../dev/SKILLS.md).
 ## Standard usage in Plugins
 
 ```python
+import numpy as np
+from src.core.plugin_base import SystemComponent
+
 class PluginClass(SystemComponent):
     def on_load(self, context):
+        self.context = context
         # Passive Listening
         context.event_bus.subscribe('COLORMAP_CHANGED', self._on_cmap)
 
         # Sequential Processing
         context.event_bus.subscribe('RAW_FRAME_PIPELINE', self._process_raw)
 
-    def _on_cmap(self, cmap_name):
-        print(f"User selected {cmap_name}")
+    def on_unload(self, context):
+        context.event_bus.unsubscribe('COLORMAP_CHANGED', self._on_cmap)
+        context.event_bus.unsubscribe('RAW_FRAME_PIPELINE', self._process_raw)
 
-    def _process_raw(self, data, raw):
-        # Modify the 16-bit array
-        return data * 1.5
+    def _on_cmap(self, cmap_code: int):
+        print(f"User selected OpenCV colormap code {cmap_code}")
+
+    def _process_raw(self, data: np.ndarray, raw: np.ndarray):
+        # Modify the 16-bit array while preserving uint16 dtype and bounds
+        return np.clip(data.astype(np.float32) * 1.5, 0, 65535).astype(np.uint16)
 ```
 
 > [!TIP]

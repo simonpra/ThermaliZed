@@ -13,7 +13,8 @@ ThermaliZed uses a **strictly decoupled, event-driven** architecture. No compone
 ```
 AppContext  ←  single source of truth
   ├── event_bus      EventBus instance (pub/sub + pipeline)
-  ├── state          dict: {'params': {...}, 'devices': [...], 'infos': {...}}
+  ├── state          dict: {'params', 'devices', 'infos', 'frozen_frame_data',
+  │                         'rendered_frame', 'canvas_interaction_owner'}
   ├── services       dict: {'camera': ThermalDeviceManager, 'renderer_canvas': tk.Canvas}
   └── plugins        list of loaded SystemComponent instances
 ```
@@ -28,19 +29,20 @@ AppContext  ←  single source of truth
 |---|---|
 | `src/core/app_context.py` | Bootstrap, plugin loader, main `after()` loop |
 | `src/core/events.py` | `EventBus` — `publish`, `subscribe`, `pipeline` |
-| `src/core/plugin_base.py` | `SystemComponent` base class (`on_load`, `get_ui`, `on_unload`) |
-| `src/core/processor.py` | Frame processing: 16-bit extraction → pipeline → 8-bit colormap |
+| `src/core/plugin_base.py` | `SystemComponent` base class (`on_load`, `get_ui`, `on_unload`, `ui_order`) |
+| `src/core/processor.py` | Frame processing: 16-bit extraction → calibration → raw pipeline → 8-bit colormap |
 | `src/core/device_manager.py` | `ThermalDeviceManager` — cross-platform device abstraction |
 | `src/core/components/renderer/` | `ThermalViewFrame` — canvas display + `HUD_DRAW` emission |
 | `src/core/components/controls/base.py` | `BaseControlFrame` (`CardFrame` subclass) — styled card header + inline/stacked slider helpers |
-| `src/gui/theme.py` | Modern light-card `clam` `ttk` theme engine (Pillow 9-slice scalable elements) |
-| `src/gui/icons.py` | 4× supersampled monochrome vector icons (`get_icon`) |
-| `src/gui/components/` | `CardFrame`, `StatusBadge`, `ScrollableFrame` (cross-platform mousewheel), wrapped `ttk` widgets |
-| `src/core/components/overlay/` | `GradientOverlay`, `HudOverlay`, `CanvasOverlay` (base class for widgets floating on the canvas, e.g. `PlaybackOverlay`) |
+| `src/core/components/calibration/` | Spatial calibration (`CALIBRATION_PIPELINE`, gradient & flat-field) |
+| `src/gui/theme.py` | Modern light/dark-card `clam` `ttk` theme engine (Pillow 9-slice scalable elements) |
+| `src/gui/icons.py` | 4× supersampled monochrome vector icons (`get_icon`, `AVAILABLE_ICONS`) |
+| `src/gui/components/` | `CardFrame`, `StatusBadge`, `ScrollableFrame`, wrapped `ttk` widgets (`Checkbox`, `Button`, `Slider`, `LabelSlider`, `Combobox`, `Spinbox`, `Label`, `Frame`, `ButtonIcon`) |
+| `src/core/components/overlay/` | `GradientOverlay`, `HudOverlay`, `CanvasOverlay`, `BaseOverlayControl` (base class for floating canvas widgets, e.g. `PlaybackOverlay`) |
 | `src/core/components/recorder/` | Recorder: `engine.py` (writer thread), `player.py` (reader thread), `ui.py` (sidebar + transport overlay). See `docs/RECORDER.md` |
 | `src/core/components/snapshot/` | Snapshot save / load (`.npz`, CSV, Excel) |
 | `tools/read_trv.py` | CLI validator / exporter for `.trv` recordings |
-| `tests/` | `unittest` suite: `python -m unittest discover -s tests` |
+| `tests/` | `unittest` suite: `.venv/bin/python -m unittest discover -s tests` |
 | `src/utils/hud/` | **HUD Engine package** — see §4 |
 | `src/utils/hud_engine.py` | Legacy re-export shim (do not delete) |
 | `src/utils/functions.py` | `to_degrees_c(raw)`, `to_raw(celsius)` |
@@ -51,6 +53,17 @@ AppContext  ←  single source of truth
 
 ## 3. The Event Pipeline — Critical Rules
 
+Frame processing order:
+
+```
+Camera/File → CALIBRATION_PIPELINE → RAW_FRAME_PIPELINE → Normalization/Colormap → IMAGE_PIPELINE → Canvas Render → HUD_DRAW
+```
+
+### 3.0 `CALIBRATION_PIPELINE`
+- **Signature**: `def cb(self, data: np.ndarray[uint16], raw: np.ndarray[uint16]) -> np.ndarray | None`
+- Fires on `uint16` data **before** `original_raw_16bit` is frozen.
+- Use only for radiometric corrections that should affect temperature stats, auto-leveling, and all temperature readouts (`uncalibrated_16bit` is preserved in `raw_payload`).
+
 ### 3.1 `RAW_FRAME_PIPELINE`
 - **Signature**: `def cb(self, data: np.ndarray[uint16], raw: np.ndarray[uint16]) -> np.ndarray | None`
 - Fires on every camera frame **before** normalization / colormap.
@@ -59,11 +72,10 @@ AppContext  ←  single source of truth
 - **Do not mutate `raw`** — it is used downstream for temperature math.
 - Auto-normalization is computed from `raw`, so pipeline modifications do not corrupt it.
 
-### 3.2 `IMAGE_PIPELINE` (+ `PROCESSED_FRAME_PIPELINE` alias)
+### 3.2 `IMAGE_PIPELINE`
 - **Signature**: `def cb(self, data: np.ndarray[uint8, BGR], raw: dict) -> np.ndarray | None`
 - Fires after the 8-bit BGR heatmap is fully assembled.
-- `raw` dict keys: `'8bit'` (reference copy), `'16bit'` (original sensor data), `'thermal_info'`.
-- The legacy name `PROCESSED_FRAME_PIPELINE` fires immediately after and carries the same payload.
+- `raw` dict keys: `'8bit'` (reference copy), `'16bit'` (original sensor data), `'uncalibrated_16bit'`, `'thermal_info'`.
 
 ### 3.3 `HUD_DRAW`
 - **Signature**: `def cb(self, hud_context: dict) -> None`
@@ -77,8 +89,8 @@ AppContext  ←  single source of truth
 |---|---|---|
 | `FRAME_READY` | publish | `{'frame', 'width', 'height', 'stride', 'timestamp'}` (+ `'source': 'playback'`, `'frame_index'`, `'recorded_timestamp'` during recording playback) |
 | `METADATA_READY` | publish | merged `thermal_info + debug_info + display params` |
+| `COLORMAP_CHANGED` | publish | `int` (OpenCV colormap constant from `COLORMAPS[idx][0]`) |
 | `LOG_MESSAGE` | publish | `str` |
-| `APP_QUIT` | publish | `None` |
 
 ---
 
@@ -180,19 +192,146 @@ if bounds:
 
 ---
 
-## 5. Plugin Authoring Rules
+## 5. Building Sidebar UI (`BaseControlFrame` & Styled Widgets)
+
+### 5.1 Always use `BaseControlFrame` + `src.gui.components`
+Do **not** return a raw `ttk.Frame` or raw `ttk.Checkbutton` / `tk.Button` from `get_ui()`. Subclass `BaseControlFrame` (a `CardFrame` wrapper) and use the themed widgets in `src.gui.components`:
+
+```python
+from src.core.components.controls.base import BaseControlFrame
+from src.gui.components import (
+    Checkbox, Button, ButtonIcon, Slider, LabelSlider,
+    Combobox, Spinbox, Label, Frame, StatusBadge,
+)
+```
+
+`BaseControlFrame` automatically:
+- Renders inside a rounded themed card (light & dark mode aware)
+- Sets `self.context` and `self.params = context.state['params']`
+- Configures `self.columnconfigure(0, weight=1)`
+- Provides `self.add_section_header(row, title, icon=..., divider=False)`
+- Provides `self.add_label_slider(row, label_text, variable, from_, to, resolution, command, inline=True, label_width=...)`
+
+### 5.2 Valid `icon` names (`src/gui/icons.py`)
+Passing an unknown icon name raises `ValueError`. Available icons:
+
+`device`, `palette`, `sliders`, `monitor`, `layers`, `video`, `camera`, `sparkles`, `refresh`, `folder`, `image`, `play`, `record`, `stop`, `dot`, `chevron_up`, `chevron_down`
+
+### 5.3 Mounting & ordering (`get_ui`, `ui_order`, `enabled`)
+- `get_ui(self, parent_widget, zone)` is called once per zone (`'left_sidebar'`, `'main_content'`, `'bottom_bar'`). Return your `BaseControlFrame` for `'left_sidebar'` and `None` for other zones.
+- Set class attribute `ui_order = 0` (default) on `PluginClass` to control vertical sidebar placement (lower mounts higher; e.g., `calibration` uses `ui_order = 100` to sit at the bottom).
+- Set class attribute `enabled = False` on `PluginClass` to disable auto-loading without deleting the plugin folder.
+
+### 5.4 Immediate redraw on UI changes (works on frozen frames too)
+Toggling a checkbox or moving a slider does **not** trigger `HUD_DRAW` when the camera is paused or showing a frozen snapshot. To make UI toggles take effect immediately:
+1. Cache `_last_draw_args = (canvas, bbox, raw_16bit)` inside `_on_hud_draw`.
+2. Pass `on_toggle=self.update` from `PluginClass.get_ui()` into your `BaseControlFrame`.
+3. In `_draw()`, always call `hud.clear(layer=LAYER_MAIN)` **before** checking visibility so disabling the overlay removes existing items immediately.
+
+### 5.5 Copy-Paste Starter Template (HUD Overlay + Sidebar Checkbox)
+
+```python
+import tkinter as tk
+from typing import Callable, Optional
+
+from src.core.components.controls.base import BaseControlFrame
+from src.core.plugin_base import SystemComponent
+from src.gui.components import Checkbox
+from src.utils.hud import HUDEngine, LAYER_MAIN
+
+PARAM_KEY = "my_plugin_visible"
+
+
+class MyPluginControls(BaseControlFrame):
+    def __init__(self, parent, context, on_toggle: Optional[Callable[[], None]] = None, **kwargs):
+        super().__init__(parent, context=context, **kwargs)
+        self._on_toggle = on_toggle
+        self.params.setdefault(PARAM_KEY, True)
+        self.visible_var = tk.BooleanVar(value=bool(self.params[PARAM_KEY]))
+
+        self.add_section_header(0, "My Plugin", icon="layers")
+        Checkbox(
+            self,
+            text="Show Overlay",
+            variable=self.visible_var,
+            command=self._on_toggled,
+        ).grid(row=1, column=0, sticky=tk.W, pady=(2, 4), padx=0)
+
+    def _on_toggled(self) -> None:
+        self.params[PARAM_KEY] = bool(self.visible_var.get())
+        if self._on_toggle is not None:
+            self._on_toggle()
+
+
+class PluginClass(SystemComponent):
+    def __init__(self):
+        super().__init__()
+        self.context = None
+        self.ui: Optional[MyPluginControls] = None
+        self._hud: Optional[HUDEngine] = None
+        self._last_draw_args = None
+
+    def on_load(self, context):
+        self.context = context
+        context.state.get("params", {}).setdefault(PARAM_KEY, True)
+        context.event_bus.subscribe("HUD_DRAW", self._on_hud_draw)
+
+    def on_unload(self, context):
+        context.event_bus.unsubscribe("HUD_DRAW", self._on_hud_draw)
+        if self._hud is not None:
+            self._hud.clear(layer=LAYER_MAIN)
+
+    def get_ui(self, parent_widget, zone):
+        if zone == "left_sidebar":
+            self.ui = MyPluginControls(parent_widget, self.context, on_toggle=self.update)
+            return self.ui
+        return None
+
+    def _on_hud_draw(self, hud_context: dict):
+        canvas = hud_context.get("canvas")
+        bbox = hud_context.get("bbox")
+        raw_16bit = (hud_context.get("raw_payload") or {}).get("16bit")
+        if not canvas or not bbox or raw_16bit is None:
+            return
+        self._last_draw_args = (canvas, bbox, raw_16bit)
+        self._draw(*self._last_draw_args)
+
+    def update(self):
+        if self._last_draw_args is not None:
+            self._draw(*self._last_draw_args)
+        elif self._hud is not None and not self.context.state.get("params", {}).get(PARAM_KEY, True):
+            self._hud.clear(layer=LAYER_MAIN)
+
+    def _draw(self, canvas: tk.Canvas, bbox: tuple, raw_16bit) -> None:
+        if self._hud is None or self._hud.canvas is not canvas:
+            self._hud = HUDEngine(canvas)
+            self._hud.finalize(self.update)
+
+        self._hud.clear(layer=LAYER_MAIN)
+        if not self.context.state.get("params", {}).get(PARAM_KEY, True):
+            return
+
+        self._hud.set_sensor_mapping(bbox, raw_16bit.shape)
+        # Draw using self._hud.draw_sensor_* (..., layer=LAYER_MAIN)
+```
+
+---
+
+## 6. Plugin Authoring Rules
 
 1. **One class, one file**: `plugins/<name>/__init__.py` declares exactly one `PluginClass(SystemComponent)`.
 2. **Use `on_load` for subscriptions**: subscribe inside `on_load`, not `__init__`. The canvas doesn't exist at `__init__` time.
 3. **Never import from another plugin**: plugins are peers; share data only through `context.state` or events.
-4. **HUDEngine lazy init**: create `HUDEngine` on first `HUD_DRAW`, not in `__init__` or `on_load` — the canvas is not available yet.
-5. **Return discipline in pipelines**: `RAW_FRAME_PIPELINE` and `IMAGE_PIPELINE` handlers **must** return the modified data or `None`. Never return a wrong type.
-6. **`on_unload` cleanup**: unsubscribe event listeners, stop `TickEngine`, unbind canvas events.
-7. **Guard `winfo_exists()`**: before accessing a Tkinter widget from a callback, check it still exists to avoid `TclError: invalid command name` on shutdown.
+4. **Keep external plugins self-contained**: initialize plugin param defaults with `params.setdefault(key, default)` instead of editing `src/utils/constants.py` (`DEFAULT_PARAMS`).
+5. **HUDEngine lazy init**: create `HUDEngine` on first `HUD_DRAW`, not in `__init__` or `on_load` — the canvas is not available yet.
+6. **Return discipline in pipelines**: `CALIBRATION_PIPELINE`, `RAW_FRAME_PIPELINE`, and `IMAGE_PIPELINE` handlers **must** return the modified data or `None`. Never return a wrong type.
+7. **Canvas pointer etiquette**: if your plugin binds mouse events on the canvas, bind with `add="+"` and check `context.state.get("canvas_interaction_owner") not in (None, "<my_plugin>")` before handling events so you don't conflict with active tools like calibration.
+8. **`on_unload` cleanup**: unsubscribe event listeners, clear HUD layers, stop `TickEngine`, unbind canvas events.
+9. **Guard `winfo_exists()`**: before accessing a Tkinter widget from a callback, check it still exists to avoid `TclError: invalid command name` on shutdown.
 
 ---
 
-## 6. Tkinter Threading Model
+## 7. Tkinter Threading Model
 
 - All Tkinter calls **must** happen on the main thread.
 - `EventBus.publish()` and `EventBus.pipeline()` execute callbacks **synchronously** on the calling thread.
@@ -205,21 +344,22 @@ if bounds:
 
 ---
 
-## 7. Parameter State
+## 8. Parameter State
 
 Plugin parameters should be stored in `context.state['params']` and accessed via:
 
 ```python
 params = self.context.state.get('params', {})
+params.setdefault('my_param', default)
 value  = params.get('my_param', default)
 params['my_param'] = new_value  # set
 ```
 
-`BaseControlFrame.params` is a direct reference to `context.state['params']`, so slider callbacks can write directly to it.
+`BaseControlFrame.params` is a direct reference to `context.state['params']`, so checkbox/slider callbacks can write directly to it.
 
 ---
 
-## 8. Temperature Conversion
+## 9. Temperature Conversion
 
 The TC001 raw 16-bit values encode temperature as:
 
@@ -232,30 +372,81 @@ Always use `src.utils.functions.to_degrees_c(raw)` and `to_raw(celsius)` — nev
 
 ---
 
-## 9. Common Pitfalls
+## 10. Testing Plugins
+
+Always run tests with the project virtual environment (`.venv/bin/python`), which has `PIL`, `cv2`, and `numpy` installed:
+
+```bash
+# Single test file
+.venv/bin/python -m unittest tests/test_my_plugin.py -v
+
+# Full test suite
+.venv/bin/python -m unittest discover -s tests
+```
+
+Minimal unit-test harness for any plugin (no live camera or `ThermalApp` required — see `tests/test_temp_overlay.py` for a full example):
+
+```python
+import tkinter as tk
+import unittest
+from types import SimpleNamespace
+import numpy as np
+
+from src.core.events import EventBus
+from src.gui.theme import apply_theme
+
+# Build a lightweight context:
+root = tk.Tk(); root.withdraw(); apply_theme(root)
+canvas = tk.Canvas(root, width=320, height=240)
+context = SimpleNamespace(event_bus=EventBus(), state={"params": {}})
+
+# Load plugin, mount UI, emit synthetic HUD_DRAW:
+plugin = PluginClass()
+plugin.on_load(context)
+ui = plugin.get_ui(root, "left_sidebar")
+raw_16 = np.full((192, 256), 19000, dtype=np.uint16)
+context.event_bus.publish("HUD_DRAW", {
+    "canvas": canvas,
+    "bbox": (10, 10, 266, 202),
+    "raw_payload": {"16bit": raw_16},
+})
+```
+
+---
+
+## 11. Common Pitfalls
 
 | Pitfall | Correct approach |
 |---|---|
 | Drawing on canvas from `RAW_FRAME_PIPELINE` | Use `HUD_DRAW` instead |
+| Returning raw `ttk.Frame` / `ttk.Checkbutton` in `get_ui()` | Subclass `BaseControlFrame` and import widgets from `src.gui.components` |
+| Passing an unknown icon name to `add_section_header()` | Use one of `AVAILABLE_ICONS` from `src/gui/icons.py` (see §5.2) |
+| UI toggle doesn't update canvas on a frozen frame | Cache `_last_draw_args` and invoke `self.update()` from the UI callback |
 | Accessing `hud._scale_x` or `hud._image_bbox` | Use `hud.mapper.scale_x`, `hud.mapper.image_bbox` |
 | Creating `HUDEngine` in `on_load` | Create lazily on first `HUD_DRAW` |
 | Not stopping `TickEngine` on unload | Always call `self._tick.stop()` in `on_unload` |
 | Mutating `raw` in `RAW_FRAME_PIPELINE` | Only mutate `data`; `raw` is the ground truth |
+| Indexing `raw_16bit[sx, sy]` | Use `raw_16bit[sy, sx]` (row first, then column) |
 | Calling `hud.clear()` when using two independent layers | Use `hud.clear(layer=N)` to target only one layer |
+| Binding canvas mouse events without `add="+"` | Always pass `add="+"` and respect `context.state['canvas_interaction_owner']` |
 | Canvas calls from a background thread | Always use `canvas.after(0, fn)` to marshal to the main thread |
 | Treating any `frozen_frame_data` as a snapshot | Check `frozen.get('source')` (`'playback'` for recordings; absent for snapshots) |
 | Processing / recording `0x8000` frames | They are sensor calibration placeholders; skip them (the recorder does) |
+| Running tests with system `python3` (missing `PIL`/`cv2`) | Use `.venv/bin/python -m unittest discover -s tests` |
 
 ---
 
-## 10. Adding a New Plugin — Checklist
+## 12. Adding a New Plugin — Checklist
 
 - [ ] Create `plugins/<my_plugin>/__init__.py`
-- [ ] Declare `class PluginClass(SystemComponent)`
-- [ ] Implement `on_load(self, context)` — subscribe to relevant events
-- [ ] If modifying 16-bit data → subscribe to `RAW_FRAME_PIPELINE`
-- [ ] If drawing overlays → subscribe to `HUD_DRAW`, create `HUDEngine` lazily
+- [ ] Declare `class PluginClass(SystemComponent)` (optionally set `ui_order`)
+- [ ] Implement `on_load(self, context)` — initialize param defaults (`setdefault`) and subscribe to relevant events
+- [ ] If correcting radiometric values → subscribe to `CALIBRATION_PIPELINE`
+- [ ] If modifying 16-bit visual data → subscribe to `RAW_FRAME_PIPELINE`
+- [ ] If drawing overlays → subscribe to `HUD_DRAW`, create `HUDEngine` lazily, clear `layer=LAYER_MAIN` before drawing
 - [ ] If hover/animation is needed → use `TickEngine`, stop it in `on_unload`
-- [ ] If adding UI → implement `get_ui(self, parent_widget, zone)`, return a `ttk.Frame`
-- [ ] Implement `on_unload(self, context)` — stop ticks, unbind canvas events
+- [ ] If binding canvas pointer events → use `add="+"` and respect `canvas_interaction_owner`
+- [ ] If adding sidebar UI → subclass `BaseControlFrame`, use `src.gui.components` widgets + valid icon name, wire toggles to `self.update()`, return it from `get_ui(parent_widget, 'left_sidebar')`
+- [ ] Implement `on_unload(self, context)` — unsubscribe events, clear HUD layers, stop ticks, unbind canvas events
 - [ ] If you start a background thread → stop **and join** it in `on_unload`; never touch Tk from it
+- [ ] Add unit tests in `tests/test_<my_plugin>.py` and run `.venv/bin/python -m unittest discover -s tests`

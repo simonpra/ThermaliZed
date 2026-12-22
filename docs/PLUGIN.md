@@ -8,7 +8,7 @@ The application interface is divided into three distinct zones, each serving a s
 2. **Left Sidebar**: A dedicated container for plugin-provided UI controls, such as sliders, toggles, and settings.
 3. **Bottom Bar**: A persistent status area featuring a console-style log that displays system messages via the `LOG_MESSAGE` event.
 
-![UI Zones](../docs/assets/ui-zones.svg)
+![UI Zones](./assets/ui-zones.svg)
 
 ## Core Concepts
 
@@ -28,6 +28,10 @@ Every plugin interacts with the application through three primary lifecycle hook
 
 > [!TIP]
 > Return `None` from `get_ui` if your plugin does not require a graphical interface.
+>
+> `PluginClass` also supports two optional class attributes:
+> - `ui_order = 0` — controls vertical ordering in the left sidebar (lower values mount higher; e.g., `calibration` uses `100` to sit at the bottom).
+> - `enabled = True` — set to `False` to prevent `AppContext` from loading the plugin without deleting its folder.
 
 ### Minimal Plugin Example
 
@@ -65,8 +69,11 @@ self.context.event_bus.publish('LOG_MESSAGE', "Custom plugin event triggered.")
 Used to listen for and react to specific system or plugin events.
 
 ```python
-self.context.event_bus.subscribe('APP_QUIT', self._on_shutdown)
+self.context.event_bus.subscribe('METADATA_READY', self._on_metadata)
 ```
+
+> [!NOTE]
+> For shutdown cleanup, implement `on_unload(self, context)` on your `PluginClass` rather than subscribing to a quit event — `ThermalApp` calls `plugin.on_unload(context)` directly when closing.
 
 ### 3. `pipeline(event_name, data, raw)` — Sequential Interceptor
 
@@ -84,24 +91,42 @@ A specialized pattern used for data processing (e.g., image manipulation). Subsc
 
 The following events are broadcasted by the core and can be utilized by any plugin:
 
-| Event Name         | Payload Type | Description                                                         |
-| :----------------- | :----------- | :------------------------------------------------------------------ |
-| `LOG_MESSAGE`      | `str`        | Text to be displayed in the bottom console log.                     |
+| Event Name         | Payload Type | Description                                                                                                                               |
+| :----------------- | :----------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOG_MESSAGE`      | `str`        | Text to be displayed in the bottom console log.                                                                                           |
 | `FRAME_READY`      | `dict`       | A new frame: `frame`, `width`, `height`, `stride`, `timestamp` (+ `source`, `frame_index`, `recorded_timestamp` during recording playback). |
-| `METADATA_READY`   | `dict`       | Contains calculated frame stats (min/max temps, center temp, etc.). |
-| `COLORMAP_CHANGED` | `str`        | Triggered when the user selects a different colormap.               |
-| `HUD_DRAW`         | `HUDContext` | The primary hook for drawing custom graphics onto the canvas.       |
-| `APP_QUIT`         | `None`       | Triggered when the application is initiating its shutdown sequence. |
+| `METADATA_READY`   | `dict`       | Consolidated frame stats and display settings (`min_c`, `max_c`, `min_raw`, `max_raw`, `norm_min`, `norm_max`, `fps`, `proc_time_ms`, etc.). |
+| `COLORMAP_CHANGED` | `int`        | OpenCV colormap code (from `COLORMAPS[idx][0]`, e.g., `cv2.COLORMAP_INFERNO`) broadcast when the user selects a colormap.                 |
+| `HUD_DRAW`         | `dict`       | The primary hook for drawing custom graphics onto the canvas (keys: `canvas`, `bbox`, `raw_payload`, `rendered_rgb`).                     |
 
 ---
 
-## The Three Pipeline Hooks
+## The Pipeline & Draw Hooks
 
-The data processing pipeline follows a linear sequence: **Raw Data** → **Image Generation** → **HUD Overlay**. Plugins can intercept and manipulate data at any of these stages.
+The data processing pipeline follows a linear sequence: **Calibration** → **Raw Data** → **Image Generation** → **HUD Overlay**. Plugins can intercept and manipulate data at any of these stages.
 
 ---
 
-### 1. `RAW_FRAME_PIPELINE`
+### 1. `CALIBRATION_PIPELINE`
+
+**Timing**: Fires on the 16-bit thermal array **before** `original_raw_16bit` is frozen, so radiometric corrections consistently affect auto-normalization, min/max Celsius stats, and all HUD/overlay temperature readouts.
+
+**Function Signature**:
+
+```python
+def callback(self, data: np.ndarray, raw: np.ndarray) -> np.ndarray | None:
+```
+
+| Argument | Type                  | Description                                                            |
+| :------- | :-------------------- | :--------------------------------------------------------------------- |
+| `data`   | `np.ndarray (uint16)` | The current mutable 16-bit thermal array (192x256).                    |
+| `raw`    | `np.ndarray (uint16)` | The original, uncalibrated sensor array. **Do not mutate.**            |
+
+**Best Use**: Radiometric spatial calibration (gradient or flat-field offset correction). Return the modified `uint16` array to update the pipeline, or `None` for pass-through.
+
+---
+
+### 2. `RAW_FRAME_PIPELINE`
 
 **Timing**: Fires immediately after the 16-bit thermal array is assembled, but **before** any normalization or colormapping.
 
@@ -120,11 +145,11 @@ def callback(self, data: np.ndarray, raw: np.ndarray) -> np.ndarray | None:
 
 ---
 
-### 2. `IMAGE_PIPELINE`
+### 3. `IMAGE_PIPELINE`
 
 **Timing**: Fires after the 16-bit data has been normalized and colormapped into an 8-bit BGR image, but **before** it is rendered to the UI.
 
-Plugins can hook here to completely remap the image that will be displayed using the raw 16bit data with there own logic.
+Plugins can hook here to completely remap the image that will be displayed using the raw 16-bit data with their own logic.
 
 **Function Signature**:
 
@@ -132,17 +157,17 @@ Plugins can hook here to completely remap the image that will be displayed using
 def callback(self, data: np.ndarray, raw: dict) -> np.ndarray | None:
 ```
 
-| Argument | Type                 | Description                                                    |
-| :------- | :------------------- | :------------------------------------------------------------- |
-| `data`   | `np.ndarray (uint8)` | The current 8-bit BGR image (192x256).                         |
-| `raw`    | `dict`               | Metadata containing `'8bit'`, `'16bit'`, and `'thermal_info'`. |
+| Argument | Type                 | Description                                                                             |
+| :------- | :------------------- | :-------------------------------------------------------------------------------------- |
+| `data`   | `np.ndarray (uint8)` | The current 8-bit BGR image (192x256).                                                  |
+| `raw`    | `dict`               | Metadata containing `'8bit'`, `'16bit'`, `'uncalibrated_16bit'`, and `'thermal_info'`.  |
 
 > [!IMPORTANT]
 > The `data` provided is the **source resolution** image. It will be scaled and zoomed to fit the canvas _after_ this hook finishes. This is the ideal place for custom colorization or edge-enhancement filters.
 
 ---
 
-### 3. `HUD_DRAW`
+### 4. `HUD_DRAW`
 
 **Timing**: Fired after the processed image has been positioned and scaled on the Tkinter canvas. This is the dedicated hook for all visual overlays (crosshairs, labels, etc.).
 
@@ -191,6 +216,9 @@ class PluginClass(SystemComponent):
         context.event_bus.subscribe('RAW_FRAME_PIPELINE', self._on_frame)
         context.event_bus.publish('LOG_MESSAGE', "MyLogger loaded!")
 
+    def on_unload(self, context):
+        context.event_bus.unsubscribe('RAW_FRAME_PIPELINE', self._on_frame)
+
     def _on_frame(self, data, raw):
         print(f"Min: {np.min(raw)}, Max: {np.max(raw)}")
         return None  # pass-through
@@ -213,6 +241,11 @@ class PluginClass(SystemComponent):
         self.context = context
         context.event_bus.subscribe('HUD_DRAW', self._on_hud_draw)
 
+    def on_unload(self, context):
+        context.event_bus.unsubscribe('HUD_DRAW', self._on_hud_draw)
+        if self._hud is not None:
+            self._hud.clear(layer=LAYER_MAIN)
+
     def _on_hud_draw(self, hud_context):
         canvas = hud_context.get('canvas')
         bbox   = hud_context.get('bbox')
@@ -224,24 +257,26 @@ class PluginClass(SystemComponent):
         if self._hud is None or self._hud.canvas is not canvas:
             self._hud = HUDEngine(canvas)
 
-        self._hud.clear()
+        self._hud.clear(layer=LAYER_MAIN)
         self._hud.set_sensor_mapping(bbox, raw_16.shape)
 
         _, _, min_loc, max_loc = cv2.minMaxLoc(raw_16)
-        self._hud.draw_sensor_crosshair(max_loc[0], max_loc[1], color='red',   layer=LAYER_MAIN)
-        self._hud.draw_sensor_crosshair(min_loc[0], min_loc[1], color='cyan',  layer=LAYER_MAIN)
+        self._hud.draw_sensor_crosshair(max_loc[0], max_loc[1], color='red',  layer=LAYER_MAIN)
+        self._hud.draw_sensor_crosshair(min_loc[0], min_loc[1], color='cyan', layer=LAYER_MAIN)
 ```
 
 ## State & Parameters
 
 The `context.state` object is a shared dictionary containing the application's configuration and real-time metadata.
 
-| Key                 | Description                                                                        |
-| :------------------ | :--------------------------------------------------------------------------------- |
-| `params`            | A dictionary of active processing parameters (e.g., `alpha`, `gamma`, `colormap`). |
-| `infos`             | Real-time frame statistics (e.g., `min_c`, `max_c`, `avg_c`, current `fps`).       |
-| `frozen_frame_data` | Contains frame data if the app is in "Frozen", "File" or **recording playback** mode (`source == 'playback'`, see [RECORDER.md](./RECORDER.md)). |
-| `rendered_frame`    | Latest displayed heatmap (`{'rgb', 'bbox'}`), shared by the renderer for backdrop-blur overlays. |
+| Key                        | Description                                                                                                                               |
+| :------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| `params`                   | A dictionary of active processing parameters (e.g., `alpha`, `gamma`, `blur`, `colormap_index`).                                          |
+| `infos`                    | Real-time frame statistics and display settings (`min_c`, `max_c`, `min_raw`, `max_raw`, `norm_min`, `norm_max`, `fps`, `proc_time_ms`).  |
+| `devices`                  | List of discovered thermal camera names (`list[str]`).                                                                                    |
+| `frozen_frame_data`        | Contains frame data if the app is in "Frozen", "File", or **recording playback** mode (`source == 'playback'`, see [RECORDER.md](./RECORDER.md)). |
+| `rendered_frame`           | Latest displayed heatmap (`{'rgb', 'bbox'}`), shared by the renderer for backdrop-blur overlays.                                          |
+| `canvas_interaction_owner` | Active tool currently owning canvas pointer interactions (e.g., `'calibration'` while dragging gradient handles), or `None`.              |
 
 > [!TIP]
 > Changes made to `context.state['params']` are immediately reflected in the next frame processed by the pipeline.
@@ -264,20 +299,33 @@ Other reusable pieces: `src.gui.components` exports `CardFrame`, `StatusBadge` (
 ### Example: Sidebar UI
 
 ```python
+import tkinter as tk
 from src.core.components.controls.base import BaseControlFrame
+from src.core.plugin_base import SystemComponent
 
 class MyPluginUI(BaseControlFrame):
     def __init__(self, parent, context, **kwargs):
         super().__init__(parent, context=context, **kwargs)
 
         # Link a UI variable to global state
-        self.val = tk.DoubleVar(value=self.params.get('my_val', 1.0))
+        self.params.setdefault('my_val', 1.0)
+        self.val = tk.DoubleVar(value=self.params['my_val'])
 
-        self.add_section_header(0, "MY CUSTOM CONTROLS")
+        self.add_section_header(0, "My Custom Controls", icon="sliders")
         self.add_label_slider(1, "Level:", self.val, 0.0, 5.0, 0.1, self._on_change)
 
     def _on_change(self, _=None):
         self.params['my_val'] = self.val.get()
+
+class PluginClass(SystemComponent):
+    def on_load(self, context):
+        self.context = context
+
+    def get_ui(self, parent_widget, zone):
+        if zone == 'left_sidebar':
+            self.ui = MyPluginUI(parent_widget, self.context)
+            return self.ui
+        return None
 ```
 
 ---
