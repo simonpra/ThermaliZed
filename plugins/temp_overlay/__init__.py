@@ -1,8 +1,50 @@
 import cv2
 import tkinter as tk
+from typing import Callable, Optional
+
+from src.core.components.controls.base import BaseControlFrame
 from src.core.plugin_base import SystemComponent
+from src.gui.components import Checkbox
 from src.utils.functions import to_degrees_c
 from src.utils.hud import HUDEngine, LAYER_MAIN
+
+
+PARAM_VISIBLE_KEY = "overlay_minmax_visible"
+
+
+class TempOverlayControls(BaseControlFrame):
+    """Sidebar control card for toggling the min/max temperature overlay."""
+
+    def __init__(
+        self,
+        parent,
+        context,
+        on_toggle: Optional[Callable[[], None]] = None,
+        **kwargs,
+    ):
+        super().__init__(parent, context=context, **kwargs)
+        self._on_toggle = on_toggle
+
+        if PARAM_VISIBLE_KEY not in self.params:
+            self.params[PARAM_VISIBLE_KEY] = True
+
+        self.visible_var = tk.BooleanVar(value=bool(self.params[PARAM_VISIBLE_KEY]))
+
+        row = 0
+        self.add_section_header(row, "Temperature Overlay", icon="layers")
+        row += 1
+
+        Checkbox(
+            self,
+            text="Show Min / Max Overlay",
+            variable=self.visible_var,
+            command=self._on_visibility_toggled,
+        ).grid(row=row, column=0, sticky=tk.W, pady=(2, 4), padx=0)
+
+    def _on_visibility_toggled(self) -> None:
+        self.params[PARAM_VISIBLE_KEY] = bool(self.visible_var.get())
+        if self._on_toggle is not None:
+            self._on_toggle()
 
 
 class PluginClass(SystemComponent):
@@ -17,16 +59,42 @@ class PluginClass(SystemComponent):
     def __init__(self):
         super().__init__()
         self.context = None
+        self.ui: Optional[TempOverlayControls] = None
         # HUDEngine instance — created once the canvas is available.
-        self._hud: HUDEngine | None = None
+        self._hud: Optional[HUDEngine] = None
         # Keep a snapshot of the last draw args so update() can redraw.
         self._last_draw_args = None
 
     def on_load(self, context):
         self.context = context
+        params = self.context.state.get('params')
+        if isinstance(params, dict) and PARAM_VISIBLE_KEY not in params:
+            params[PARAM_VISIBLE_KEY] = True
         if hasattr(self.context, 'event_bus'):
             # Draw HUD after the canvas image has been placed at its final position
             self.context.event_bus.subscribe('HUD_DRAW', self._on_hud_draw)
+
+    def on_unload(self, context):
+        if hasattr(context, 'event_bus'):
+            context.event_bus.unsubscribe('HUD_DRAW', self._on_hud_draw)
+        if self._hud is not None:
+            self._hud.clear(layer=LAYER_MAIN)
+
+    def get_ui(self, parent_widget, zone):
+        if zone == 'left_sidebar':
+            self.ui = TempOverlayControls(
+                parent_widget,
+                self.context,
+                on_toggle=self.update,
+            )
+            return self.ui
+        return None
+
+    def _is_visible(self) -> bool:
+        if self.context is None:
+            return True
+        params = self.context.state.get('params', {})
+        return bool(params.get(PARAM_VISIBLE_KEY, True))
 
     # ------------------------------------------------------------------
     # Pipeline callback
@@ -64,6 +132,8 @@ class PluginClass(SystemComponent):
         """Trigger a redraw using the most recently cached args."""
         if self._last_draw_args is not None:
             self._draw(*self._last_draw_args)
+        elif self._hud is not None and not self._is_visible():
+            self._hud.clear(layer=LAYER_MAIN)
 
     # ------------------------------------------------------------------
     # Internal drawing implementation
@@ -79,7 +149,10 @@ class PluginClass(SystemComponent):
             self._hud.finalize(self.update)
 
         hud = self._hud
-        hud.clear()
+        hud.clear(layer=LAYER_MAIN)
+
+        if not self._is_visible():
+            return
 
         # Configure sensor mapping from the image bounding box
         hud.set_sensor_mapping(bbox, raw_16bit.shape)
