@@ -7,7 +7,7 @@ from tkinter import ttk
 from typing import Callable, Optional, Union
 
 from src.gui.icons import get_icon
-from src.gui.theme import SIDEBAR_PALETTE
+from src.gui.theme import PADDING, SIDEBAR_PALETTE
 
 
 class CardFrame(ttk.Frame):
@@ -15,7 +15,7 @@ class CardFrame(ttk.Frame):
 
     def __init__(self, parent, **kwargs):
         kwargs.setdefault("style", "Card.TFrame")
-        kwargs.setdefault("padding", (12, 10))
+        kwargs.setdefault("padding", PADDING["card"])
         super().__init__(parent, **kwargs)
         self.columnconfigure(0, weight=1)
 
@@ -27,7 +27,7 @@ class CardFrame(ttk.Frame):
         right_widget: Optional[Union[tk.Widget, Callable[[ttk.Frame], tk.Widget]]] = None,
         divider: bool = False,
         columnspan: int = 1,
-        pady: tuple[int, int] = (0, 6),
+        pady: Optional[tuple[int, int]] = None,
     ) -> ttk.Frame:
         """Place a standardized icon + title header row inside the card.
 
@@ -44,6 +44,8 @@ class CardFrame(ttk.Frame):
         Returns:
             The header ``ttk.Frame`` instance.
         """
+        if pady is None:
+            pady = PADDING["card_header"]
         header = ttk.Frame(self, style="CardInner.TFrame")
         header.grid(row=row, column=0, columnspan=columnspan, sticky=tk.EW, pady=pady)
         header.columnconfigure(0, weight=1)
@@ -67,11 +69,11 @@ class CardFrame(ttk.Frame):
         if right_widget is not None:
             rw = right_widget(header) if callable(right_widget) else right_widget
             if rw is not None:
-                rw.grid(row=0, column=1, sticky=tk.E, padx=(8, 0))
+                rw.grid(row=0, column=1, sticky=tk.E, padx=PADDING["card_header_right"])
 
         if divider:
             line = tk.Frame(header, height=1, bg=SIDEBAR_PALETTE["DIVIDER"], bd=0, highlightthickness=0)
-            line.grid(row=1, column=0, columnspan=2, sticky=tk.EW, pady=(6, 0))
+            line.grid(row=1, column=0, columnspan=2, sticky=tk.EW, pady=PADDING["card_header_divider"])
 
         return header
 
@@ -79,10 +81,12 @@ class CardFrame(ttk.Frame):
         self,
         row: int,
         columnspan: int = 1,
-        pady: tuple[int, int] = (6, 8),
+        pady: Optional[tuple[int, int]] = None,
         below_header: bool = False,
     ) -> tk.Frame:
         """Add a crisp 1px horizontal divider inside the card."""
+        if pady is None:
+            pady = PADDING["card_divider"]
         line = tk.Frame(self, height=1, bg=SIDEBAR_PALETTE["DIVIDER"], bd=0, highlightthickness=0)
         if below_header:
             # Place directly below header content by packing inside a tiny sibling frame?

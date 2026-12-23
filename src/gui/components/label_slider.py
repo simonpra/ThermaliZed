@@ -7,6 +7,7 @@ import tkinter as tk
 from src.gui.components.frame import Frame
 from src.gui.components.slider import Slider
 from src.gui.components.spinbox import Spinbox
+from src.gui.theme import PADDING
 
 
 class LabelSlider(Frame):
@@ -58,7 +59,7 @@ class LabelSlider(Frame):
         self._to = float(to)
 
         # Layout
-        self.scale.grid(row=0, column=0, sticky=tk.EW, padx=(0, 8))
+        self.scale.grid(row=0, column=0, sticky=tk.EW, padx=PADDING["slider_gap"])
         self.spinbox.grid(row=0, column=1, sticky=tk.E)
 
         # Keep display string synchronized when variable changes externally

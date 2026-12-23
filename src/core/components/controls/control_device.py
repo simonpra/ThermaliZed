@@ -17,7 +17,7 @@ class ControlDeviceFrame(BaseControlFrame):
         )
         row += 1
 
-        Label(self, text="Input Device:", style="CardBold.TLabel").grid(
+        Label(self, text="Input Device:", style="Card.TLabel").grid(
             row=row, column=0, sticky=tk.W, pady=(2, 4)
         )
         row += 1

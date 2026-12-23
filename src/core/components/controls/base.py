@@ -2,6 +2,7 @@ import tkinter as tk
 from typing import Callable, Optional, Union
 
 from src.gui.components import CardFrame, Frame, Label, LabelSlider
+from src.gui.theme import PADDING, pad
 
 
 class BaseControlFrame(CardFrame):
@@ -37,7 +38,7 @@ class BaseControlFrame(CardFrame):
             right_widget=right_widget,
             divider=divider,
             columnspan=columnspan,
-            pady=(top_pad, 6),
+            pady=(pad(top_pad), PADDING["card_header"][1]),
         )
 
     def add_label_slider(
@@ -70,14 +71,14 @@ class BaseControlFrame(CardFrame):
         """
         if inline:
             row_frame = Frame(self, style="CardInner.TFrame")
-            row_frame.grid(row=row, column=0, columnspan=columnspan, sticky=tk.EW, pady=3)
+            row_frame.grid(row=row, column=0, columnspan=columnspan, sticky=tk.EW, pady=PADDING["row_y"])
             row_frame.columnconfigure(0, weight=0)
             row_frame.columnconfigure(1, weight=1)
 
-            lbl_kwargs = {"text": label_text, "style": "CardBold.TLabel", "anchor": tk.W}
+            lbl_kwargs = {"text": label_text, "style": "Card.TLabel", "anchor": tk.W}
             if label_width is not None:
                 lbl_kwargs["width"] = label_width
-            Label(row_frame, **lbl_kwargs).grid(row=0, column=0, sticky=tk.W, padx=(0, 6))
+            Label(row_frame, **lbl_kwargs).grid(row=0, column=0, sticky=tk.W, padx=PADDING["row_label_x"])
 
             slider = LabelSlider(
                 row_frame,
@@ -93,7 +94,7 @@ class BaseControlFrame(CardFrame):
         Label(
             self,
             text=label_text,
-            style="CardBold.TLabel",
+            style="Card.TLabel",
             anchor=tk.W,
         ).grid(row=row, column=0, columnspan=columnspan, sticky=tk.W, pady=(2, 2))
 

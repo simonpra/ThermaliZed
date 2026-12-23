@@ -8,7 +8,7 @@ from typing import Optional
 
 from src.gui.components.frame import Frame
 from src.gui.components.scrollbar import Scrollbar
-from src.gui.theme import SIDEBAR_PALETTE
+from src.gui.theme import PADDING, SIDEBAR_PALETTE
 
 _SCROLL_WHEEL_TAG = "ThermaliZedScrollWheel"
 
@@ -153,7 +153,7 @@ class ScrollableFrame(Frame):
         self.scrollable_content = Frame(
             self.canvas,
             style="Sidebar.TFrame",
-            padding=(10, 10, 6, 10),
+            padding=PADDING["sidebar_content"],
         )
         self.window_id = self.canvas.create_window(
             (0, 0),

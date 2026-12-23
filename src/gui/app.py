@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 from PIL import Image, ImageTk
 from src.gui.components import Frame, PanedWindow, ScrollableFrame
-from src.gui.theme import SIDEBAR_WIDTH, apply_theme
+from src.gui.theme import PADDING, SIDEBAR_WIDTH, apply_theme
 from src.core.app_context import AppContext
 
 class ThermalApp(tk.Tk):
@@ -134,7 +134,7 @@ class ThermalApp(tk.Tk):
                 ui_component = plugin.get_ui(target_parent, zone_name)
                 if ui_component:
                     if zone_name == 'left_sidebar':
-                        ui_component.pack(fill=tk.X, expand=False, pady=(0, 8))
+                        ui_component.pack(fill=tk.X, expand=False, pady=PADDING["sidebar_card_gap"])
                     else:
                         ui_component.pack(fill=tk.BOTH, expand=True)
 

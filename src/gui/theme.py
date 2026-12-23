@@ -5,13 +5,121 @@ from __future__ import annotations
 import sys
 import tkinter as tk
 from tkinter import ttk
-from typing import Optional
+from typing import Optional, TypedDict, cast, overload
 import os
 import subprocess
 
 from PIL import Image, ImageColor, ImageDraw, ImageTk
 
 SIDEBAR_WIDTH = 350
+
+# Single density knob for all sidebar & widget paddings:
+#   "lg" -> 1.0x (original baseline)
+#   "md" -> 0.5x (half of lg)
+#   "sm" -> 0.25x (half of md)
+PADDING_SIZE: str = "md"
+
+PADDING_SCALES: dict[str, float] = {
+    "sm": 0.25,
+    "md": 0.5,
+    "lg": 1.0,
+}
+
+class PaddingSpec(TypedDict):
+    sidebar_content: tuple[int, int, int, int]
+    sidebar_card_gap: tuple[int, int]
+    card: tuple[int, int]
+    card_header: tuple[int, int]
+    card_header_right: tuple[int, int]
+    card_header_divider: tuple[int, int]
+    card_divider: tuple[int, int]
+    row_y: int
+    row_label_x: tuple[int, int]
+    slider_gap: tuple[int, int]
+    badge: tuple[int, int]
+    btn_primary: tuple[int, int]
+    btn_secondary: tuple[int, int]
+    btn_icon: tuple[int, int]
+    checkbutton: tuple[int, int]
+    checkbutton_indicator: tuple[int, int, int, int]
+    combobox: tuple[int, int, int, int]
+    combobox_arrow: tuple[int, int, int, int]
+    spinbox: tuple[int, int, int, int]
+    spinbox_up: tuple[int, int, int, int]
+    spinbox_down: tuple[int, int, int, int]
+
+
+BASE_PADDING: PaddingSpec = {
+    "sidebar_content": (10, 10, 6, 10),
+    "sidebar_card_gap": (0, 12),
+    "card": (12, 10),
+    "card_header": (0, 6),
+    "card_header_right": (8, 0),
+    "card_header_divider": (6, 0),
+    "card_divider": (6, 8),
+    "row_y": 3,
+    "row_label_x": (0, 6),
+    "slider_gap": (0, 8),
+    "badge": (8, 2),
+    "btn_primary": (12, 5),
+    "btn_secondary": (10, 4),
+    "btn_icon": (6, 3),
+    "checkbutton": (0, 2),
+    "checkbutton_indicator": (0, 0, 7, 0),
+    "combobox": (8, 3, 2, 3),
+    "combobox_arrow": (0, 0, 4, 0),
+    "spinbox": (5, 2, 1, 2),
+    "spinbox_up": (0, 2, 2, 0),
+    "spinbox_down": (0, 0, 2, 2),
+}
+
+
+@overload
+def pad(value: int, *, size: Optional[str] = None) -> int: ...
+
+
+@overload
+def pad(value: tuple[int, int], *, size: Optional[str] = None) -> tuple[int, int]: ...
+
+
+@overload
+def pad(value: tuple[int, int, int, int], *, size: Optional[str] = None) -> tuple[int, int, int, int]: ...
+
+
+@overload
+def pad(value: tuple[int, ...], *, size: Optional[str] = None) -> tuple[int, ...]: ...
+
+
+def pad(value: int | tuple[int, ...], *, size: Optional[str] = None) -> int | tuple[int, ...]:
+    """Scale a baseline (``lg``) padding int or tuple by the active ``PADDING_SIZE``."""
+    active = PADDING_SIZE if size is None else size
+    if active not in PADDING_SCALES:
+        raise ValueError(f"Unknown padding size {active!r}; expected one of {tuple(PADDING_SCALES)}")
+    scale = PADDING_SCALES[active]
+    if isinstance(value, tuple):
+        return tuple(round(v * scale) for v in value)
+    return round(value * scale)
+
+
+def _build_padding(size: str) -> PaddingSpec:
+    return cast(
+        PaddingSpec,
+        {k: pad(cast(int | tuple[int, ...], v), size=size) for k, v in BASE_PADDING.items()},
+    )
+
+
+PADDING: PaddingSpec = _build_padding(PADDING_SIZE)
+
+
+def set_padding_size(size: str) -> str:
+    """Activate a padding density (``'sm'``, ``'md'``, or ``'lg'``) and refresh ``PADDING``."""
+    global PADDING_SIZE
+    if size not in PADDING_SCALES:
+        raise ValueError(f"Unknown padding size {size!r}; expected one of {tuple(PADDING_SCALES)}")
+    PADDING_SIZE = size
+    PADDING.clear()
+    PADDING.update(_build_padding(size))
+    return PADDING_SIZE
 
 LIGHT_PALETTE: dict[str, str] = {
     "SIDEBAR_BG": "#EEF1F6",
@@ -414,18 +522,25 @@ def _create_element(style: ttk.Style, name: str, *args, **kwargs) -> None:
         style.element_create(name, *args, **kwargs)
 
 
-def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
+def apply_theme(
+    root: tk.Misc,
+    mode: Optional[str] = None,
+    padding_size: Optional[str] = None,
+) -> str:
     """Apply the ThermaliZed ttk theme for the detected system appearance."""
     active_mode = mode if mode in ("light", "dark") else detect_system_theme()
+    active_padding = set_padding_size(PADDING_SIZE if padding_size is None else padding_size)
     if (
         getattr(root, "_thermalized_theme_applied", False)
         and getattr(root, "_thermalized_theme_mode", None) == active_mode
+        and getattr(root, "_thermalized_theme_padding", None) == active_padding
     ):
         return active_mode
 
     set_theme_palette(active_mode)
     setattr(root, "_thermalized_theme_applied", True)
     setattr(root, "_thermalized_theme_mode", active_mode)
+    setattr(root, "_thermalized_theme_padding", active_padding)
 
     p = SIDEBAR_PALETTE
     style = ttk.Style(root)
@@ -457,12 +572,12 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
     card_img = _make_rounded_rect_img(
         root, 36, 36, radius=10, fill=p["CARD_BG"], outline=p["CARD_BORDER"], outer_bg=p["SIDEBAR_BG"], border_width=1
     )
-    _create_element(style, "Card.border", "image", card_img, border=12, sticky="nswe")
+    _create_element(style, "Card.border", "image", card_img, border=12, padding=pad(12), sticky="nswe")
     style.layout(
         "Card.TFrame",
         [("Card.border", {"sticky": "nswe", "children": [("Frame.padding", {"sticky": "nswe"})]})],
     )
-    style.configure("Card.TFrame", background=p["SIDEBAR_BG"], padding=(12, 10))
+    style.configure("Card.TFrame", background=p["SIDEBAR_BG"], padding=PADDING["card"])
 
     # --- Labels & Separator ---
     style.configure("Card.TLabel", background=p["CARD_BG"], foreground=p["TEXT_BODY"], font=FONTS["label"])
@@ -481,13 +596,13 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
             root, 28, 22, radius=10, fill=p[bg_key], outline=None, outer_bg=p["CARD_BG"], border_width=0
         )
         elem_name = f"StatusBadge{variant}.border"
-        _create_element(style, elem_name, "image", badge_img, border=10, sticky="nswe")
+        _create_element(style, elem_name, "image", badge_img, border=10, padding=pad(10), sticky="nswe")
         style_name = f"StatusBadge{variant}.TFrame"
         style.layout(
             style_name,
             [(elem_name, {"sticky": "nswe", "children": [("Frame.padding", {"sticky": "nswe"})]})],
         )
-        style.configure(style_name, background=p["CARD_BG"], padding=(8, 2))
+        style.configure(style_name, background=p["CARD_BG"], padding=PADDING["badge"])
         style.configure(
             f"StatusBadge{variant}.TLabel",
             background=p[bg_key],
@@ -509,6 +624,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         ("pressed", btn_p_prs),
         ("active", btn_p_hov),
         border=9,
+        padding=pad(9),
         sticky="nswe",
     )
     style.layout(
@@ -520,7 +636,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         font=FONTS["button"],
         foreground="#FFFFFF",
         background=p["ACCENT"],
-        padding=(12, 5),
+        padding=PADDING["btn_primary"],
         anchor="center",
         relief="flat",
         borderwidth=0,
@@ -544,6 +660,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         ("pressed", btn_d_prs),
         ("active", btn_d_hov),
         border=9,
+        padding=pad(9),
         sticky="nswe",
     )
     style.layout(
@@ -555,7 +672,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         font=FONTS["button"],
         foreground="#FFFFFF",
         background=p["DANGER"],
-        padding=(12, 5),
+        padding=PADDING["btn_primary"],
         anchor="center",
         relief="flat",
         borderwidth=0,
@@ -579,6 +696,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         ("pressed", btn_s_prs),
         ("active", btn_s_hov),
         border=9,
+        padding=pad(9),
         sticky="nswe",
     )
     style.layout(
@@ -590,7 +708,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         font=FONTS["button"],
         foreground=p["TEXT_PRIMARY"],
         background=p["BTN_BG"],
-        padding=(10, 4),
+        padding=PADDING["btn_secondary"],
         anchor="center",
         relief="flat",
         borderwidth=0,
@@ -610,7 +728,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         font=FONTS["button"],
         foreground=p["TEXT_PRIMARY"],
         background=p["BTN_BG"],
-        padding=(6, 3),
+        padding=PADDING["btn_icon"],
         anchor="center",
         relief="flat",
         borderwidth=0,
@@ -638,7 +756,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         ("disabled", cb_off_dis),
         ("active", cb_off_hov),
         sticky="w",
-        padding=(0, 0, 7, 0),
+        padding=PADDING["checkbutton_indicator"],
     )
     style.layout(
         "Card.TCheckbutton",
@@ -659,8 +777,8 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         "Card.TCheckbutton",
         background=p["CARD_BG"],
         foreground=p["TEXT_BODY"],
-        font=FONTS["label_bold"],
-        padding=(0, 2),
+        font=FONTS["label"],
+        padding=PADDING["checkbutton"],
     )
     style.map(
         "Card.TCheckbutton",
@@ -718,6 +836,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         ("disabled", field_dis),
         ("focus", field_focus),
         border=8,
+        padding=pad(8),
         sticky="nswe",
     )
     cb_arrow_norm = _make_arrow_img(root, "down", w=18, h=18, color=p["TEXT_PRIMARY"], bg=None)
@@ -729,7 +848,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         cb_arrow_norm,
         ("disabled", cb_arrow_dis),
         sticky="",
-        padding=(0, 0, 4, 0),
+        padding=PADDING["combobox_arrow"],
     )
     style.layout(
         "Card.TCombobox",
@@ -759,7 +878,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         foreground=p["TEXT_PRIMARY"],
         fieldbackground=p["INPUT_BG"],
         background=p["INPUT_BG"],
-        padding=(8, 3, 2, 3),
+        padding=PADDING["combobox"],
     )
     style.map(
         "Card.TCombobox",
@@ -778,6 +897,7 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
         ("disabled", field_dis),
         ("focus", field_focus),
         border=8,
+        padding=pad(8),
         sticky="nswe",
     )
     sp_up_norm = _make_arrow_img(root, "up", w=14, h=11, color=p["TEXT_PRIMARY"], bg=None)
@@ -785,10 +905,10 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
     sp_dn_norm = _make_arrow_img(root, "down", w=14, h=11, color=p["TEXT_PRIMARY"], bg=None)
     sp_dn_dis = _make_arrow_img(root, "down", w=14, h=11, color=p["TEXT_DISABLED"], bg=None)
     _create_element(
-        style, "Card.Spinbox.uparrow", "image", sp_up_norm, ("disabled", sp_up_dis), sticky="", padding=(0, 2, 4, 0)
+        style, "Card.Spinbox.uparrow", "image", sp_up_norm, ("disabled", sp_up_dis), sticky="", padding=PADDING["spinbox_up"]
     )
     _create_element(
-        style, "Card.Spinbox.downarrow", "image", sp_dn_norm, ("disabled", sp_dn_dis), sticky="", padding=(0, 0, 4, 2)
+        style, "Card.Spinbox.downarrow", "image", sp_dn_norm, ("disabled", sp_dn_dis), sticky="", padding=PADDING["spinbox_down"]
     )
     style.layout(
         "Card.TSpinbox",
@@ -824,11 +944,11 @@ def apply_theme(root: tk.Misc, mode: Optional[str] = None) -> str:
     )
     style.configure(
         "Card.TSpinbox",
-        font=FONTS["label_bold"],
+        font=FONTS["label"],
         foreground=p["TEXT_PRIMARY"],
         fieldbackground=p["INPUT_BG"],
         background=p["INPUT_BG"],
-        padding=(5, 2, 1, 2),
+        padding=PADDING["spinbox"],
     )
     style.map(
         "Card.TSpinbox",

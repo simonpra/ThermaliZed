@@ -1,6 +1,7 @@
 import tkinter as tk
 from tkinter import ttk
 from src.core.plugin_base import SystemComponent
+from src.gui.theme import PADDING
 
 ### CONTROLS ######################
 from src.core.components.controls.control_device import ControlDeviceFrame
@@ -30,7 +31,7 @@ class ControlPanelFrame(ttk.Frame):
         options = {'fill': tk.X, 'pady': 0, 'padx': 0}
         options.update(pack_options)
         if self._frames and self._frames[-1] not in self._explicit_pady_frames:
-            self._frames[-1].pack_configure(pady=(0, 8))
+            self._frames[-1].pack_configure(pady=PADDING["sidebar_card_gap"])
         frame_instance.pack(**options)
         self._frames.append(frame_instance)
         if explicit_pady:

@@ -83,7 +83,7 @@ class CalibrationFrame(BaseControlFrame):
         mode_row.columnconfigure(1, weight=1)
         row += 1
 
-        Label(mode_row, text="Mode:", style="CardBold.TLabel", anchor=tk.W).grid(
+        Label(mode_row, text="Mode:", style="Card.TLabel", anchor=tk.W).grid(
             row=0, column=0, sticky=tk.W, padx=(0, 8)
         )
         self.mode_var = tk.StringVar(value=MODE_LABELS.get(self.profile.mode, "Gradient"))
@@ -169,7 +169,7 @@ class CalibrationFrame(BaseControlFrame):
         slider_row = Frame(self._gradient_frame, style="CardInner.TFrame")
         slider_row.grid(row=2, column=0, sticky=tk.EW, pady=(0, 2))
         slider_row.columnconfigure(1, weight=1)
-        Label(slider_row, text="Gradient ΔT (°C):", style="CardBold.TLabel", anchor=tk.W).grid(
+        Label(slider_row, text="Gradient ΔT (°C):", style="Card.TLabel", anchor=tk.W).grid(
             row=0, column=0, sticky=tk.W, padx=(0, 6)
         )
         from src.gui.components import LabelSlider
@@ -200,7 +200,7 @@ class CalibrationFrame(BaseControlFrame):
         slider_row = Frame(self._flat_field_frame, style="CardInner.TFrame")
         slider_row.grid(row=1, column=0, sticky=tk.EW, pady=(0, 4))
         slider_row.columnconfigure(1, weight=1)
-        Label(slider_row, text="Smoothing (σ):", style="CardBold.TLabel", anchor=tk.W).grid(
+        Label(slider_row, text="Smoothing (σ):", style="Card.TLabel", anchor=tk.W).grid(
             row=0, column=0, sticky=tk.W, padx=(0, 6)
         )
         from src.gui.components import LabelSlider

@@ -18,11 +18,16 @@ from src.gui.components import (
 from src.gui.components.scrollable_frame import _dispatch_root_mousewheel
 from src.gui.icons import AVAILABLE_ICONS, get_icon
 from src.gui.theme import (
+    BASE_PADDING,
     DARK_PALETTE,
     LIGHT_PALETTE,
+    PADDING,
+    PADDING_SIZE,
     SIDEBAR_PALETTE,
     apply_theme,
     detect_system_theme,
+    pad,
+    set_padding_size,
 )
 from src.core.components.console import ConsoleFrame
 
@@ -100,6 +105,42 @@ class TestSystemTheme(unittest.TestCase):
             return_value=SimpleNamespace(returncode=1, stdout=""),
         ):
             self.assertEqual(detect_system_theme(), "light")
+
+
+class TestPaddingSystem(unittest.TestCase):
+    def setUp(self):
+        self._orig_size = PADDING_SIZE
+
+    def tearDown(self):
+        set_padding_size(self._orig_size)
+
+    def test_lg_matches_baseline_exact(self):
+        set_padding_size("lg")
+        for key, base_val in BASE_PADDING.items():
+            self.assertEqual(PADDING[key], base_val)
+
+    def test_md_is_half_of_lg_and_sm_is_half_of_md(self):
+        self.assertEqual(pad(12, size="lg"), 12)
+        self.assertEqual(pad(12, size="md"), 6)
+        self.assertEqual(pad(12, size="sm"), 3)
+
+        self.assertEqual(pad((12, 8), size="lg"), (12, 8))
+        self.assertEqual(pad((12, 8), size="md"), (6, 4))
+        self.assertEqual(pad((12, 8), size="sm"), (3, 2))
+
+        set_padding_size("md")
+        self.assertEqual(PADDING["card"], pad(BASE_PADDING["card"], size="md"))
+        self.assertEqual(PADDING["sidebar_card_gap"], pad(BASE_PADDING["sidebar_card_gap"], size="md"))
+
+        set_padding_size("sm")
+        self.assertEqual(PADDING["card"], pad(BASE_PADDING["card"], size="sm"))
+        self.assertEqual(PADDING["sidebar_card_gap"], pad(BASE_PADDING["sidebar_card_gap"], size="sm"))
+
+    def test_invalid_padding_size_raises(self):
+        with self.assertRaises(ValueError):
+            set_padding_size("xl")
+        with self.assertRaises(ValueError):
+            pad(8, size="tiny")
 
 
 @unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
