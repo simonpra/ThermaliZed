@@ -27,10 +27,13 @@ class BaseControlFrame(CardFrame):
         top_pad: int = 0,
         icon: Optional[str] = None,
         right_widget: Optional[Union[tk.Widget, Callable]] = None,
-        divider: bool = False,
+        divider: bool = True,
         columnspan: int = 1,
+        collapsible: bool = True,
+        expanded: bool = False,
     ):
         """Standardized visual header for grouped card controls."""
+        bottom_pad = PADDING["card_header"][1] if (collapsible or divider) else 0
         return self.add_header(
             row=row,
             title=text,
@@ -38,7 +41,9 @@ class BaseControlFrame(CardFrame):
             right_widget=right_widget,
             divider=divider,
             columnspan=columnspan,
-            pady=(pad(top_pad), PADDING["card_header"][1]),
+            pady=(pad(top_pad), bottom_pad),
+            collapsible=collapsible,
+            expanded=expanded,
         )
 
     def add_label_slider(

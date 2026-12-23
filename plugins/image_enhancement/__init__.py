@@ -18,7 +18,7 @@ class ImageEnhancementFrame(BaseControlFrame):
         super().__init__(parent, context=context, **kwargs)
 
         row = 0
-        self.add_section_header(row, "Image Enhancement", icon="sparkles")
+        self.add_section_header(row, "Image Enhancement", icon="sparkles", expanded=True)
         row += 1
 
         ##################################################

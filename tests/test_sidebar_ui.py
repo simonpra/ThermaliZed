@@ -215,7 +215,7 @@ class TestScrollableFrame(unittest.TestCase):
         for i in range(count):
             card = CardFrame(sf.scrollable_content)
             card.pack(fill=tk.X, pady=(0, 8))
-            card.add_header(0, f"Card {i}", icon="sliders")
+            card.add_header(0, f"Card {i}", icon="sliders", expanded=True)
             lbl = tk.Label(card, text=f"Row {i}")
             lbl.grid(row=1, column=0, sticky=tk.W, pady=12)
             child_labels.append(lbl)
@@ -482,6 +482,85 @@ class TestGradientOverlayFrostedGlass(unittest.TestCase):
 
 
 @unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
+class TestAccordionCards(unittest.TestCase):
+    def setUp(self):
+        self.root = _make_root()
+
+    def tearDown(self):
+        if self.root and self.root.winfo_exists():
+            self.root.destroy()
+
+    def test_uppercase_title_divider_and_standard_cursor(self):
+        card = CardFrame(self.root)
+        header = card.add_header(0, "My Section", icon="sliders", expanded=True)
+        body = tk.Label(card, text="Body")
+        body.grid(row=1, column=0, sticky=tk.W)
+        self.root.update_idletasks()
+        self.root.update()
+
+        title_lbl = header.winfo_children()[0]
+        self.assertEqual(title_lbl.cget("text").strip(), "MY SECTION")
+        self.assertEqual(header.cget("cursor"), "")
+        self.assertEqual(title_lbl.cget("cursor"), "")
+        self.assertIsNotNone(card._header_divider)
+        self.assertEqual(card._header_divider.winfo_manager(), "grid")
+        self.assertTrue(card.is_expanded)
+
+    def test_toggle_hides_body_and_preserves_hidden_siblings(self):
+        card = CardFrame(self.root)
+        card.add_header(0, "Calibration", icon="sliders", expanded=True)
+        visible_child = tk.Label(card, text="Visible")
+        visible_child.grid(row=1, column=0, sticky=tk.W)
+        hidden_child = tk.Label(card, text="Hidden")
+        hidden_child.grid(row=2, column=0, sticky=tk.W)
+        hidden_child.grid_forget()
+
+        self.root.update_idletasks()
+        self.root.update()
+
+        # Collapse
+        card.toggle()
+        self.assertFalse(card.is_expanded)
+        self.assertEqual(visible_child.winfo_manager(), "")
+        self.assertEqual(hidden_child.winfo_manager(), "")
+        self.assertEqual(card._header_divider.winfo_manager(), "")
+
+        # Expand: only previously-visible child returns
+        card.toggle()
+        self.assertTrue(card.is_expanded)
+        self.assertEqual(visible_child.winfo_manager(), "grid")
+        self.assertEqual(hidden_child.winfo_manager(), "")
+        self.assertEqual(card._header_divider.winfo_manager(), "grid")
+
+    def test_collapsed_by_default_via_after_idle(self):
+        card = CardFrame(self.root)
+        card.add_header(0, "Leveling", icon="sliders")
+        body = tk.Label(card, text="Slider row")
+        body.grid(row=1, column=0, sticky=tk.W)
+
+        self.root.update_idletasks()
+        self.root.update()
+
+        self.assertFalse(card.is_expanded)
+        self.assertEqual(body.winfo_manager(), "")
+        self.assertEqual(card._header_divider.winfo_manager(), "")
+
+    def test_non_collapsible_single_row_card(self):
+        card = CardFrame(self.root)
+        header = card.add_header(0, "Color", icon="palette", divider=False, collapsible=False)
+        self.root.update_idletasks()
+        self.root.update()
+
+        title_lbl = header.winfo_children()[0]
+        self.assertEqual(title_lbl.cget("text").strip(), "COLOR")
+        self.assertIsNone(card._header_divider)
+        self.assertIsNone(card._chevron_lbl)
+        self.assertTrue(card.is_expanded)
+        card.toggle()
+        self.assertTrue(card.is_expanded)
+
+
+@unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
 class TestThermalAppSmoke(unittest.TestCase):
     def test_app_mounts_sidebar_and_console_cleanly(self):
         from src.gui.app import ThermalApp
@@ -501,6 +580,28 @@ class TestThermalAppSmoke(unittest.TestCase):
                 self.assertEqual(sidebar.winfo_rooty(), main_content.winfo_rooty())
                 self.assertIsNotNone(renderer_canvas)
                 self.assertEqual(sidebar.winfo_rooty(), renderer_canvas.winfo_rooty())
+
+                # Verify default accordion states across mounted sidebar cards
+                cards_by_cls = {}
+                def _collect(w):
+                    if isinstance(w, CardFrame):
+                        cards_by_cls[type(w).__name__] = w
+                    for child in w.winfo_children():
+                        _collect(child)
+                _collect(sidebar.scrollable_content)
+
+                self.assertTrue(cards_by_cls["ControlDeviceFrame"].is_expanded)
+                self.assertTrue(cards_by_cls["ImageEnhancementFrame"].is_expanded)
+                self.assertFalse(cards_by_cls["ControlLevelingFrame"].is_expanded)
+                self.assertFalse(cards_by_cls["CalibrationFrame"].is_expanded)
+                self.assertFalse(cards_by_cls["SnapshotFrame"].is_expanded)
+                self.assertFalse(cards_by_cls["RecorderFrame"].is_expanded)
+                self.assertFalse(cards_by_cls["OverlayControls"].is_expanded)
+
+                # Single-row compact cards have no divider and are non-collapsible
+                for name in ("ControlColormapsFrame", "HudControls", "TempOverlayControls"):
+                    self.assertFalse(cards_by_cls[name]._collapsible, f"{name} should be single-row non-collapsible")
+                    self.assertIsNone(cards_by_cls[name]._header_divider, f"{name} should have no divider")
             finally:
                 app._on_closing()
 

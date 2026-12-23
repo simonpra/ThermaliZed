@@ -305,7 +305,7 @@ _TITLE_SIZE = 12 if sys.platform == "darwin" else 10
 _BADGE_SIZE = 10 if sys.platform == "darwin" else 8
 
 FONTS: dict[str, tuple] = {
-    "card_title": (_FONT_FAMILY, _TITLE_SIZE, "bold"),
+    "card_title": (_FONT_FAMILY, _TITLE_SIZE, "normal"),
     "label": (_FONT_FAMILY, _BODY_SIZE),
     "label_bold": (_FONT_FAMILY, _BODY_SIZE, "bold"),
     "button": (_FONT_FAMILY, _BODY_SIZE, "bold"),

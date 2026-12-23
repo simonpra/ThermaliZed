@@ -30,16 +30,19 @@ class TempOverlayControls(BaseControlFrame):
 
         self.visible_var = tk.BooleanVar(value=bool(self.params[PARAM_VISIBLE_KEY]))
 
-        row = 0
-        self.add_section_header(row, "Temperature Overlay", icon="layers")
-        row += 1
-
-        Checkbox(
-            self,
-            text="Show Min / Max Overlay",
-            variable=self.visible_var,
-            command=self._on_visibility_toggled,
-        ).grid(row=row, column=0, sticky=tk.W, pady=(2, 4), padx=0)
+        self.add_section_header(
+            0,
+            "Min / Max",
+            icon="layers",
+            right_widget=lambda h: Checkbox(
+                h,
+                text="Show",
+                variable=self.visible_var,
+                command=self._on_visibility_toggled,
+            ),
+            divider=False,
+            collapsible=False,
+        )
 
     def _on_visibility_toggled(self) -> None:
         self.params[PARAM_VISIBLE_KEY] = bool(self.visible_var.get())

@@ -14,6 +14,7 @@ class ControlDeviceFrame(BaseControlFrame):
             "Device Status",
             icon="device",
             right_widget=lambda h: self._make_badge(h),
+            expanded=True,
         )
         row += 1
 

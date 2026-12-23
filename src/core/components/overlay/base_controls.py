@@ -60,17 +60,34 @@ class BaseOverlayControl(BaseControlFrame):
         self.overlay_visible = tk.BooleanVar(value=bool(self.params[param_key]))
 
         row = 0
-        self.add_section_header(row, f"{title} Controls", icon=icon)
-        row += 1
+        single_checkbox = type(self)._build_controls is BaseOverlayControl._build_controls
+        if single_checkbox:
+            self.add_section_header(
+                row,
+                title,
+                icon=icon,
+                right_widget=lambda h: Checkbox(
+                    h,
+                    text="Show",
+                    variable=self.overlay_visible,
+                    command=self._toggle_overlay,
+                ),
+                divider=False,
+                collapsible=False,
+            )
+            self.current_row = row + 1
+        else:
+            self.add_section_header(row, f"{title} Controls", icon=icon)
+            row += 1
 
-        Checkbox(
-            self,
-            text=f"Show {title}",
-            variable=self.overlay_visible,
-            command=self._toggle_overlay,
-        ).grid(row=row, column=0, sticky=tk.W, pady=(2, 4), padx=0)
-        row += 1
-        self.current_row = row
+            Checkbox(
+                self,
+                text=f"Show {title}",
+                variable=self.overlay_visible,
+                command=self._toggle_overlay,
+            ).grid(row=row, column=0, sticky=tk.W, pady=(2, 4), padx=0)
+            row += 1
+            self.current_row = row
 
         # Schedule _toggle_overlay to set the initial state of the overlay
         # using Tkinter native method after_idle wich fires
