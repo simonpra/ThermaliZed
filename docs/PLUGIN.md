@@ -98,6 +98,9 @@ The following events are broadcasted by the core and can be utilized by any plug
 | `METADATA_READY`   | `dict`       | Consolidated frame stats and display settings (`min_c`, `max_c`, `min_raw`, `max_raw`, `norm_min`, `norm_max`, `fps`, `proc_time_ms`, etc.). |
 | `COLORMAP_CHANGED` | `int`        | OpenCV colormap code (from `COLORMAPS[idx][0]`, e.g., `cv2.COLORMAP_INFERNO`) broadcast when the user selects a colormap.                 |
 | `HUD_DRAW`         | `dict`       | The primary hook for drawing custom graphics onto the canvas (keys: `canvas`, `bbox`, `raw_payload`, `rendered_rgb`).                     |
+| `CAMERA_STATE_CHANGED` | `bool`   | Broadcast by device controls when a camera connects (`True`) or disconnects (`False`).                                                    |
+| `STOP_PLAYBACK_REQUEST` | `None`  | Request to stop any active `.trv` playback synchronously (e.g. before loading a snapshot).                                                |
+| `PLAYBACK_STOPPED` | `None`       | Broadcast by the recorder after playback stops and playback `frozen_frame_data` is cleared.                                               |
 
 ---
 
@@ -273,7 +276,8 @@ The `context.state` object is a shared dictionary containing the application's c
 | :------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
 | `params`                   | A dictionary of active processing parameters (e.g., `alpha`, `gamma`, `blur`, `colormap_index`).                                          |
 | `infos`                    | Real-time frame statistics and display settings (`min_c`, `max_c`, `min_raw`, `max_raw`, `norm_min`, `norm_max`, `fps`, `proc_time_ms`).  |
-| `devices`                  | List of discovered thermal camera names (`list[str]`).                                                                                    |
+| `devices`                  | List of discovered thermal camera names (`list[str]`, populated asynchronously by `ControlDeviceFrame`).                                  |
+| `camera_connected`         | `bool` — `True` while a camera capture session is active (updated alongside `CAMERA_STATE_CHANGED`).                                      |
 | `frozen_frame_data`        | Contains frame data if the app is in "Frozen", "File", or **recording playback** mode (`source == 'playback'`, see [RECORDER.md](./RECORDER.md)). |
 | `rendered_frame`           | Latest displayed heatmap (`{'rgb', 'bbox'}`), shared by the renderer for backdrop-blur overlays.                                          |
 | `canvas_interaction_owner` | Active tool currently owning canvas pointer interactions (e.g., `'calibration'` while dragging gradient handles), or `None`.              |

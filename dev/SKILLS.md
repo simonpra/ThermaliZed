@@ -13,7 +13,7 @@ ThermaliZed uses a **strictly decoupled, event-driven** architecture. No compone
 ```
 AppContext  ←  single source of truth
   ├── event_bus      EventBus instance (pub/sub + pipeline)
-  ├── state          dict: {'params', 'devices', 'infos', 'frozen_frame_data',
+  ├── state          dict: {'params', 'devices', 'camera_connected', 'infos', 'frozen_frame_data',
   │                         'rendered_frame', 'canvas_interaction_owner'}
   ├── services       dict: {'camera': ThermalDeviceManager, 'renderer_canvas': tk.Canvas}
   └── plugins        list of loaded SystemComponent instances
@@ -91,6 +91,9 @@ Camera/File → CALIBRATION_PIPELINE → RAW_FRAME_PIPELINE → Normalization/Co
 | `METADATA_READY` | publish | merged `thermal_info + debug_info + display params` |
 | `COLORMAP_CHANGED` | publish | `int` (OpenCV colormap constant from `COLORMAPS[idx][0]`) |
 | `LOG_MESSAGE` | publish | `str` |
+| `CAMERA_STATE_CHANGED` | publish | `bool` (`True` on connect, `False` on disconnect) |
+| `STOP_PLAYBACK_REQUEST` | publish | `None` (stops active `.trv` playback synchronously before loading a snapshot or resuming live) |
+| `PLAYBACK_STOPPED` | publish | `None` (broadcast after `RecordingPlayer` stops and playback state is cleared) |
 
 ---
 

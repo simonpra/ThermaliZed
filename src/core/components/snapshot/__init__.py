@@ -26,6 +26,8 @@ class SnapshotFrame(CardFrame):
         self.context.event_bus.subscribe('LOAD_SNAPSHOT_REQUEST', self._on_load_request)
         self.context.event_bus.subscribe('SAVE_SNAPSHOT_REQUEST', self._on_save_request)
         self.context.event_bus.subscribe('SAVE_PNG_REQUEST', self._on_save_png_request)
+        self.context.event_bus.subscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
+        self.context.event_bus.subscribe('PLAYBACK_STOPPED', self._on_playback_stopped)
         
         self._build_ui()
         
@@ -35,6 +37,8 @@ class SnapshotFrame(CardFrame):
         self.context.event_bus.unsubscribe('LOAD_SNAPSHOT_REQUEST', self._on_load_request)
         self.context.event_bus.unsubscribe('SAVE_SNAPSHOT_REQUEST', self._on_save_request)
         self.context.event_bus.unsubscribe('SAVE_PNG_REQUEST', self._on_save_png_request)
+        self.context.event_bus.unsubscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
+        self.context.event_bus.unsubscribe('PLAYBACK_STOPPED', self._on_playback_stopped)
         
     def _build_ui(self):
         self.add_header(0, "Snapshot & Freeze", icon="camera")
@@ -48,6 +52,7 @@ class SnapshotFrame(CardFrame):
             variant="secondary",
             icon="camera",
             command=self._take_snapshot,
+            state=tk.DISABLED,
         )
         self.btn_snap.pack(side=tk.TOP, fill=tk.X, pady=(0, 6))
         
@@ -100,12 +105,53 @@ class SnapshotFrame(CardFrame):
             self.include_overlays_var.get()
         )
 
+    def _set_snap_enabled(self, enabled: bool):
+        if self.winfo_exists():
+            self.btn_snap.config(state=tk.NORMAL if enabled else tk.DISABLED)
+
+    @staticmethod
+    def _has_valid_frame(frame_data) -> bool:
+        return isinstance(frame_data, dict) and frame_data.get('frame') is not None
+
+    def _get_live_frame(self):
+        if not self.context.state.get('camera_connected', False):
+            return None
+        if not hasattr(self.context, 'get_service'):
+            return None
+        camera = self.context.get_service('camera')
+        if camera is None or not getattr(camera, 'is_connected', True):
+            return None
+        return camera.get_latest_frame()
+
+    def _apply_loaded_snapshot(self, frozen_data: dict, log_message: str):
+        self.context.event_bus.publish('STOP_PLAYBACK_REQUEST')
+        self.context.state['frozen_frame_data'] = frozen_data
+        self.last_frame_data = frozen_data
+        if self.winfo_exists():
+            self.btn_resume.config(state=tk.NORMAL)
+            self._set_snap_enabled(True)
+        self.context.event_bus.publish('LOG_MESSAGE', log_message)
+
     def _on_frame_ready(self, frame_data):
-        # We just keep a copy of the latest live frame for snapping
-        # Only update if we are not currently frozen, or if we want to snap
-        # wait, if frozen, frame_data IS the frozen frame.
-        if 'frozen_frame_data' not in self.context.state or self.context.state['frozen_frame_data'] is None:
-            self.last_frame_data = frame_data
+        if not self._has_valid_frame(frame_data):
+            return
+        frozen = self.context.state.get('frozen_frame_data')
+        if isinstance(frozen, dict) and frozen.get('source') == 'playback':
+            if self.winfo_exists() and str(self.btn_resume.cget('state')) != tk.DISABLED:
+                self.btn_resume.config(state=tk.DISABLED)
+        self.last_frame_data = frame_data
+        self._set_snap_enabled(True)
+
+    def _on_camera_state_changed(self, connected):
+        if not connected and self.context.state.get('frozen_frame_data') is None:
+            self.last_frame_data = None
+            self._set_snap_enabled(False)
+
+    def _on_playback_stopped(self, _data=None):
+        if self.context.state.get('frozen_frame_data') is None:
+            live = self._get_live_frame()
+            self.last_frame_data = live
+            self._set_snap_enabled(self._has_valid_frame(live))
 
     def _on_save_request(self, data=None):
         self._take_snapshot()
@@ -228,9 +274,9 @@ class SnapshotFrame(CardFrame):
                 'timestamp': time.time()
             }
             
-            self.context.state['frozen_frame_data'] = frozen_data
-            self.btn_resume.config(state=tk.NORMAL)
-            self.context.event_bus.publish('LOG_MESSAGE', f"Loaded snapshot: {os.path.basename(filepath)}")
+            self._apply_loaded_snapshot(
+                frozen_data, f"Loaded snapshot: {os.path.basename(filepath)}"
+            )
             
         except Exception as e:
             self.context.event_bus.publish('LOG_MESSAGE', f"Failed to load snapshot: {e}")
@@ -294,9 +340,9 @@ class SnapshotFrame(CardFrame):
             data = self._clean_and_convert_data(df)
             frozen_data = self._create_raw_buffer(data)
             
-            self.context.state['frozen_frame_data'] = frozen_data
-            self.btn_resume.config(state=tk.NORMAL)
-            self.context.event_bus.publish('LOG_MESSAGE', f"Loaded CSV snapshot: {os.path.basename(filepath)}")
+            self._apply_loaded_snapshot(
+                frozen_data, f"Loaded CSV snapshot: {os.path.basename(filepath)}"
+            )
         except Exception as e:
             self.context.event_bus.publish('LOG_MESSAGE', f"Failed to load CSV: {e}")
 
@@ -318,15 +364,22 @@ class SnapshotFrame(CardFrame):
             data = self._clean_and_convert_data(df)
             frozen_data = self._create_raw_buffer(data)
             
-            self.context.state['frozen_frame_data'] = frozen_data
-            self.btn_resume.config(state=tk.NORMAL)
-            self.context.event_bus.publish('LOG_MESSAGE', f"Loaded Excel snapshot: {os.path.basename(filepath)}")
+            self._apply_loaded_snapshot(
+                frozen_data, f"Loaded Excel snapshot: {os.path.basename(filepath)}"
+            )
         except Exception as e:
             self.context.event_bus.publish('LOG_MESSAGE', f"Failed to load Excel: {e}")
 
     def _resume_live(self):
+        frozen = self.context.state.get('frozen_frame_data')
+        if isinstance(frozen, dict) and frozen.get('source') == 'playback':
+            self.context.event_bus.publish('STOP_PLAYBACK_REQUEST')
         self.context.state['frozen_frame_data'] = None
-        self.btn_resume.config(state=tk.DISABLED)
+        if self.winfo_exists():
+            self.btn_resume.config(state=tk.DISABLED)
+        live = self._get_live_frame()
+        self.last_frame_data = live
+        self._set_snap_enabled(self._has_valid_frame(live))
         self.context.event_bus.publish('LOG_MESSAGE', "Resumed live feed.")
 
 class PluginClass(SystemComponent):

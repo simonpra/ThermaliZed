@@ -35,6 +35,11 @@ class ThermalDeviceManager:
         """Stop the active backend's capture session."""
         return self._backend.stop()
 
+    @property
+    def is_connected(self) -> bool:
+        """Return True when the active backend is connected and capturing."""
+        return bool(getattr(self._backend, 'is_connected', False))
+
     def get_latest_frame(self) -> dict | None:
         """Safely retrieve the most recent frame data from the active backend."""
         return self._backend.get_latest_frame()

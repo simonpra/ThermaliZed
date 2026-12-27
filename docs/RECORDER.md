@@ -20,7 +20,7 @@ flowchart LR
 
 | File | Class | Role |
 | :--- | :--- | :--- |
-| `recorder/__init__.py` | `PluginClass` | Controller. Subscribes to `FRAME_READY`, owns the engine and player, handles file dialogs and mutual exclusion. |
+| `recorder/__init__.py` | `PluginClass` | Controller. Subscribes to `FRAME_READY`, `STOP_PLAYBACK_REQUEST`, and `CAMERA_STATE_CHANGED`, owns the engine and player, handles file dialogs and mutual exclusion. |
 | `recorder/engine.py` | `RecordingEngine` | Writer thread: validates frames, compresses and writes them. |
 | `recorder/player.py` | `RecordingPlayer` | Reader thread: indexes the file, then feeds frames into `frozen_frame_data` with correct timing. |
 | `recorder/ui.py` | `RecorderFrame`, `PlaybackOverlay` | Sidebar panel and the transport overlay drawn on the canvas. |
@@ -97,13 +97,17 @@ with open("capture.trv", "rb") as f:
 - A single payload may not exceed 32 MiB (protects against corrupt files).
 - Playback pauses on the last frame.
 
-**Mutual exclusion**
+**Mutual exclusion & readiness**
+
+- Recording readiness reflects actual camera connection (`state['camera_connected']` and `camera.is_connected`) plus live frame availability rather than discovered device count: **No camera connected** (grey) → **Waiting for stream...** (amber) → **Ready** (green).
+- Disconnecting the camera (`CAMERA_STATE_CHANGED(False)`) stops and finalizes any active recording cleanly.
 
 | Action | Effect |
 | :--- | :--- |
 | Start recording while a **snapshot** is frozen | Refused (resume live first). |
 | Start recording while a recording is **playing** | Playback is stopped first. |
 | Load a recording while **recording** | The recording is stopped and saved first. |
+| Load a **snapshot** while a recording is **playing** | `STOP_PLAYBACK_REQUEST` stops and joins the player first, then broadcasts `PLAYBACK_STOPPED`. |
 | Live frames while `frozen_frame_data` is set | Not recorded. |
 
 ---

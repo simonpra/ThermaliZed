@@ -32,7 +32,8 @@ The `state` dictionary is where the application stores its "now" information. Pl
 | Key                   | Type           | Purpose                                                               |
 | :-------------------- | :------------- | :-------------------------------------------------------------------- |
 | `'params'`                   | `dict`         | Current processing parameters (e.g., `colormap_index`, `alpha`, `gamma`).                                    |
-| `'devices'`                  | `list[str]`    | List of discovered thermal camera names.                                                                     |
+| `'devices'`                  | `list[str]`    | List of discovered thermal camera names (populated asynchronously by `ControlDeviceFrame`).                 |
+| `'camera_connected'`         | `bool`         | `True` while a camera capture session is active (toggled alongside `CAMERA_STATE_CHANGED`).                 |
 | `'infos'`                    | `dict`         | Real-time frame statistics and display settings (`min_c`, `max_c`, `min_raw`, `max_raw`, `fps`, `proc_time_ms`). |
 | `'frozen_frame_data'`        | `dict \| None` | If set, the app bypasses the live camera to display this data.                                               |
 | `'rendered_frame'`           | `dict \| None` | Latest displayed heatmap (`{'rgb', 'bbox'}`), used by backdrop-blur overlays.                                |
@@ -75,6 +76,9 @@ The `AppContext` runs a recurring loop (via `root.after`) at approximately **30 
 1.  **Source Check**: Determines if it should pull from a `frozen_frame_data` or the live `camera` service.
 2.  **Broadcast**: Publishes the `FRAME_READY` event to the `event_bus` with the latest frame data.
 3.  **Reschedule**: Schedules the next tick to maintain a steady framerate.
+
+> [!NOTE]
+> Initial device discovery does **not** run synchronously in `AppContext.__init__`; `ControlDeviceFrame` scans in a background thread when mounted so startup stays responsive.
 
 > [!NOTE]
 > This loop is the primary driver of the processing pipeline. Every time `FRAME_READY` is published, it triggers the sequence of Raw, Image, and HUD pipeline hooks.

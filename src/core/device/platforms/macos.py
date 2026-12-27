@@ -68,8 +68,17 @@ class MacOSDeviceBackend(BaseDeviceBackend):
                 return True  # TC001 signature found
         return False
 
+    def _clear_frame(self):
+        with self.frame_lock:
+            self.shared_frame_data['latest_frame'] = None
+            self.shared_frame_data['width'] = 0
+            self.shared_frame_data['height'] = 0
+            self.shared_frame_data['stride'] = 0
+            self.shared_frame_data['timestamp'] = 0.0
+
     def start(self, device_index):
         if not self.session_active:
+            self._clear_frame()
             self.session_active = True
             self.capture_thread = threading.Thread(
                 target=self._capture_loop,
@@ -82,6 +91,8 @@ class MacOSDeviceBackend(BaseDeviceBackend):
         self.session_active = False
         if self.capture_thread:
             self.capture_thread.join(timeout=2.0)
+            self.capture_thread = None
+        self._clear_frame()
 
     def _capture_loop(self, device_index):
         session = None
@@ -149,6 +160,7 @@ class MacOSDeviceBackend(BaseDeviceBackend):
         finally:
             if session and session.isRunning():
                 session.stopRunning()
+            self.session_active = False
 
     def get_latest_frame(self):
         with self.frame_lock:

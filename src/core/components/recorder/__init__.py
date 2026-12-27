@@ -22,6 +22,8 @@ class PluginClass(SystemComponent):
         self.overlay = None
 
         self.context.event_bus.subscribe('FRAME_READY', self._on_frame_ready)
+        self.context.event_bus.subscribe('STOP_PLAYBACK_REQUEST', self._on_stop_playback_request)
+        self.context.event_bus.subscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
 
     def get_ui(self, parent_widget, zone):
         if zone == 'left_sidebar':
@@ -32,6 +34,8 @@ class PluginClass(SystemComponent):
 
     def on_unload(self, context):
         self.context.event_bus.unsubscribe('FRAME_READY', self._on_frame_ready)
+        self.context.event_bus.unsubscribe('STOP_PLAYBACK_REQUEST', self._on_stop_playback_request)
+        self.context.event_bus.unsubscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
 
         if self.engine:
             self.engine.stop_recording()
@@ -80,6 +84,34 @@ class PluginClass(SystemComponent):
 
         if self.engine and self.engine.is_recording:
             self.engine.enqueue_frame(frame_data)
+
+    def _on_stop_playback_request(self, _data=None):
+        frozen = self.context.state.get('frozen_frame_data')
+        has_playback_frame = isinstance(frozen, dict) and frozen.get('source') == 'playback'
+        has_overlay = self.overlay is not None and self.overlay.visible
+        if self.player is not None or has_overlay or has_playback_frame:
+            self.stop_playback(log_message="Stopped playback.")
+
+    def _on_camera_state_changed(self, connected):
+        if not connected and self.engine and self.engine.is_recording:
+            engine = self.engine
+            engine.stop_recording()
+            self.engine = None
+            if engine.error is not None:
+                self.context.event_bus.publish(
+                    'LOG_MESSAGE',
+                    f"Recording stopped (camera disconnected) with error: {engine.error}",
+                )
+            else:
+                self.context.event_bus.publish(
+                    'LOG_MESSAGE',
+                    f"Recording saved (camera disconnected): "
+                    f"{os.path.basename(engine.filepath)} ({engine.frames_written} frames)",
+                )
+
+        for ui in self.ui_components:
+            if isinstance(ui, RecorderFrame):
+                ui.refresh_status()
 
     def toggle_recording(self):
         if self.engine and self.engine.is_recording:
@@ -227,7 +259,7 @@ class PluginClass(SystemComponent):
             f"Playing recording: {os.path.basename(filepath)}",
         )
 
-    def stop_playback(self):
+    def stop_playback(self, log_message="Stopped playback. Resumed live feed."):
         if self.player:
             self.player.stop_playback()
             self.player = None
@@ -242,4 +274,6 @@ class PluginClass(SystemComponent):
                 ui.btn_play.config(state=tk.NORMAL)
                 ui.btn_stop_play.config(state=tk.DISABLED)
 
-        self.context.event_bus.publish('LOG_MESSAGE', "Stopped playback. Resumed live feed.")
+        self.context.event_bus.publish('PLAYBACK_STOPPED')
+        if log_message:
+            self.context.event_bus.publish('LOG_MESSAGE', log_message)

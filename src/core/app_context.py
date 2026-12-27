@@ -26,13 +26,13 @@ class AppContext:
         self.event_bus = EventBus()
         self.state = {
             'params': DEFAULT_PARAMS.copy(),
-            'devices': []
+            'devices': [],
+            'camera_connected': False
         }
         self.services = {}
         self.plugins = []
         
         self.camera = ThermalDeviceManager()
-        self.state['devices'] = self.camera.get_device_names()
         self.register_service('camera', self.camera)
         
         # Load components immediately so they can subscribe to events

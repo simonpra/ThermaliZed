@@ -33,6 +33,11 @@ class BaseDeviceBackend(abc.ABC):
         """
         pass
 
+    @property
+    def is_connected(self) -> bool:
+        """Return True when the backend currently has an active capture session."""
+        return bool(getattr(self, 'session_active', False))
+
     @abc.abstractmethod
     def get_latest_frame(self) -> dict | None:
         """

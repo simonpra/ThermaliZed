@@ -120,6 +120,7 @@ class ThermalViewFrame(ttk.Frame):
             'scale':          params_processor.get('scale', 1),
             'blur':           params_processor.get('blur', 0),
             'alpha':          params_processor.get('alpha', 1.0),
+            'gamma':          params_processor.get('gamma', 1.0),
             'manual_leveling': params_processor.get('manual_leveling', False),
             'gradient_step':  params.get('gradient_step', 0.0),
         }

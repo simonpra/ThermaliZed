@@ -18,12 +18,13 @@ class RecorderFrame(CardFrame):
         super().__init__(parent, **kwargs)
         self.context = context
         self.controller = controller
-        self._was_recording = False
         self._btn_is_recording = False
         self._dot_color = None
         self._stats_after_id = None
 
         self._build_ui()
+        self.context.event_bus.subscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
+        self._sync_ui_state()
         self._stats_after_id = self.after(500, self._update_ui_stats)
 
     def _build_ui(self):
@@ -92,30 +93,51 @@ class RecorderFrame(CardFrame):
         self.lbl_dot.configure(image=img)
 
     def cleanup(self):
-        """Cancel scheduled UI update timers."""
+        """Cancel scheduled UI update timers and unsubscribe event listeners."""
         if self._stats_after_id is not None:
             try:
                 self.after_cancel(self._stats_after_id)
             except tk.TclError:
                 pass
             self._stats_after_id = None
+        self.context.event_bus.unsubscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
 
-    def _update_ui_stats(self):
-        self._stats_after_id = None
+    def _on_camera_state_changed(self, _connected=None):
+        if self.winfo_exists():
+            self._sync_ui_state()
+
+    def refresh_status(self):
+        if self.winfo_exists():
+            self._sync_ui_state()
+
+    def _camera_stream_state(self) -> tuple[bool, bool]:
+        camera = self.context.get_service('camera') if hasattr(self.context, 'get_service') else None
+        state_connected = bool(self.context.state.get('camera_connected', False))
+        backend_connected = (
+            bool(camera.is_connected)
+            if (camera is not None and hasattr(camera, 'is_connected'))
+            else (camera is not None)
+        )
+        is_connected = state_connected and backend_connected
+        has_live_frame = is_connected and (camera is not None and camera.get_latest_frame() is not None)
+        return is_connected, has_live_frame
+
+    def _sync_ui_state(self):
         if not self.winfo_exists():
             return
 
         engine = self.controller.engine
         is_recording = bool(engine and engine.is_recording)
-        devices = self.context.state.get('devices', [])
+        btn_managed = bool(self.btn_record.winfo_manager())
 
         if is_recording:
-            elapsed = time.time() - engine.start_time
-            mb_written = engine.bytes_written / (1024 * 1024)
-            self.lbl_stats.config(
-                text=f"{int(elapsed)}s | {engine.frames_written} frames | {mb_written:.1f} MB"
-            )
-            self._set_dot_color(SIDEBAR_PALETTE["DANGER"])
+            if not btn_managed:
+                self.btn_record.pack(
+                    side=tk.TOP,
+                    fill=tk.X,
+                    pady=(0, 6),
+                    before=self.status_row,
+                )
             if not self._btn_is_recording:
                 self.btn_record.configure(
                     text="Stop Recording",
@@ -123,30 +145,33 @@ class RecorderFrame(CardFrame):
                     icon="stop",
                 )
                 self._btn_is_recording = True
-        else:
-            if self._btn_is_recording:
-                self.btn_record.configure(
-                    text="Start Recording",
-                    variant="secondary",
-                    icon="record",
-                )
-                self._btn_is_recording = False
-            if self._was_recording:
-                if devices:
-                    self._set_dot_color("#16A34A")
-                    self.lbl_stats.config(text="Ready")
-                else:
-                    self._set_dot_color("#CBD5E1")
-                    self.lbl_stats.config(text="No camera connected")
+            elapsed = time.time() - engine.start_time
+            mb_written = engine.bytes_written / (1024 * 1024)
+            self._set_dot_color(SIDEBAR_PALETTE["DANGER"])
+            self.lbl_stats.config(
+                text=f"{int(elapsed)}s | {engine.frames_written} frames | {mb_written:.1f} MB"
+            )
+            return
 
-        self._was_recording = is_recording
+        if self._btn_is_recording:
+            self.btn_record.configure(
+                text="Start Recording",
+                variant="secondary",
+                icon="record",
+            )
+            self._btn_is_recording = False
 
-        btn_managed = bool(self.btn_record.winfo_manager())
-        if not devices and not is_recording:
+        is_connected, has_live_frame = self._camera_stream_state()
+        if not is_connected:
             if btn_managed:
                 self.btn_record.pack_forget()
             self._set_dot_color("#CBD5E1")
             self.lbl_stats.config(text="No camera connected")
+        elif not has_live_frame:
+            if btn_managed:
+                self.btn_record.pack_forget()
+            self._set_dot_color("#F59E0B")
+            self.lbl_stats.config(text="Waiting for stream...")
         else:
             if not btn_managed:
                 self.btn_record.pack(
@@ -155,9 +180,15 @@ class RecorderFrame(CardFrame):
                     pady=(0, 6),
                     before=self.status_row,
                 )
-            if not is_recording:
-                self._set_dot_color("#16A34A")
-                self.lbl_stats.config(text="Ready")
+            self._set_dot_color("#16A34A")
+            self.lbl_stats.config(text="Ready")
+
+    def _update_ui_stats(self):
+        self._stats_after_id = None
+        if not self.winfo_exists():
+            return
+
+        self._sync_ui_state()
 
         if self.winfo_exists():
             self._stats_after_id = self.after(500, self._update_ui_stats)

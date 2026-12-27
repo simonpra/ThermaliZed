@@ -1,0 +1,266 @@
+import os
+import struct
+import tempfile
+import time
+import tkinter as tk
+import unittest
+import zlib
+
+import numpy as np
+
+from src.core.components.recorder import PluginClass as RecorderPlugin
+from src.core.components.recorder.player import RecordingPlayer
+from src.core.components.recorder.ui import PlaybackOverlay, RecorderFrame
+from src.core.events import EventBus
+from src.gui.theme import apply_theme
+
+
+def _has_tk_display() -> bool:
+    try:
+        probe = tk.Tk()
+        probe.withdraw()
+        probe.destroy()
+        return True
+    except tk.TclError:
+        return False
+
+
+_HAS_TK_DISPLAY = _has_tk_display()
+
+
+class _FakeCamera:
+    def __init__(self, is_connected=False, latest_frame=None):
+        self.is_connected = is_connected
+        self._latest_frame = latest_frame
+
+    def get_latest_frame(self):
+        return self._latest_frame
+
+
+class _FakeEngine:
+    def __init__(self, filepath="/tmp/test.trv", frames_written=12, bytes_written=2048, error=None):
+        self.filepath = filepath
+        self.is_recording = True
+        self.start_time = time.time() - 2.0
+        self.frames_written = frames_written
+        self.bytes_written = bytes_written
+        self.error = error
+        self.stop_calls = 0
+
+    def stop_recording(self):
+        self.stop_calls += 1
+        self.is_recording = False
+
+
+class _FakeContext:
+    def __init__(self, root=None, camera=None):
+        self.root = root
+        self.state = {
+            'devices': [],
+            'camera_connected': False,
+            'frozen_frame_data': None,
+            'infos': {},
+        }
+        self.event_bus = EventBus()
+        self._services = {}
+        if camera is not None:
+            self._services['camera'] = camera
+
+    def get_service(self, name):
+        return self._services.get(name)
+
+    def set_service(self, name, value):
+        self._services[name] = value
+
+
+def _make_frame_bytes(width=16, height=8, raw_temp=19000):
+    thermal_h = height // 2
+    packed = np.zeros((height, width, 2), dtype=np.uint8)
+    th = np.full((thermal_h, width), raw_temp, dtype='<u2')
+    packed[thermal_h:, :, :] = th.view(np.uint8).reshape(thermal_h, width, 2)
+    return packed.reshape(-1)
+
+
+def _write_trv(path, frames, width=16, height=8, fps=30.0):
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<4sIIf', b'TRV1', width, height, fps))
+        for i, buf in enumerate(frames):
+            compressed = zlib.compress(buf.tobytes(), level=1)
+            f.write(struct.pack('<4sdI', b'FRME', float(i) / fps, len(compressed)))
+            f.write(compressed)
+
+
+def _wait_until(predicate, timeout=2.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+@unittest.skipUnless(_HAS_TK_DISPLAY, "Tk display not available")
+class RecorderUITests(unittest.TestCase):
+    def setUp(self):
+        self.root = tk.Tk()
+        self.root.withdraw()
+        apply_theme(self.root)
+        self.camera = _FakeCamera(is_connected=False, latest_frame=None)
+        self.ctx = _FakeContext(root=self.root, camera=self.camera)
+        self.plugin = RecorderPlugin()
+        self.plugin.on_load(self.ctx)
+        self.logs = []
+        self.playback_stopped_events = 0
+        self.ctx.event_bus.subscribe('LOG_MESSAGE', lambda msg: self.logs.append(msg))
+        self.ctx.event_bus.subscribe('PLAYBACK_STOPPED', self._on_playback_stopped)
+        self.ui = self.plugin.get_ui(self.root, 'left_sidebar')
+        self.assertIsInstance(self.ui, RecorderFrame)
+
+    def _on_playback_stopped(self, _data=None):
+        self.playback_stopped_events += 1
+
+    def tearDown(self):
+        self.plugin.on_unload(self.ctx)
+        self.root.destroy()
+
+    def test_devices_present_but_disconnected_keeps_record_hidden(self):
+        self.ctx.state['devices'] = ['TC001']
+        self.ctx.state['camera_connected'] = False
+        self.camera.is_connected = False
+
+        self.ui.refresh_status()
+        self.assertEqual(self.ui.btn_record.winfo_manager(), "")
+        self.assertEqual(self.ui.lbl_stats.cget("text"), "No camera connected")
+        self.assertEqual(self.ui._dot_color, "#CBD5E1")
+
+    def test_initial_state_syncs_immediately_without_timer_delay(self):
+        # Built in setUp while camera_connected=False — already hidden before 500ms tick.
+        self.assertEqual(self.ui.btn_record.winfo_manager(), "")
+        self.assertEqual(self.ui.lbl_stats.cget("text"), "No camera connected")
+
+    def test_waiting_for_stream_then_ready_transitions(self):
+        self.ctx.state['camera_connected'] = True
+        self.camera.is_connected = True
+        self.camera._latest_frame = None
+
+        self.ctx.event_bus.publish('CAMERA_STATE_CHANGED', True)
+        self.assertEqual(self.ui.btn_record.winfo_manager(), "")
+        self.assertEqual(self.ui.lbl_stats.cget("text"), "Waiting for stream...")
+        self.assertEqual(self.ui._dot_color, "#F59E0B")
+
+        # Once a live frame arrives, button appears and status becomes Ready.
+        self.camera._latest_frame = {'width': 256, 'height': 384}
+        self.ui.refresh_status()
+        self.assertNotEqual(self.ui.btn_record.winfo_manager(), "")
+        self.assertEqual(self.ui.lbl_stats.cget("text"), "Ready")
+        self.assertEqual(self.ui._dot_color, "#16A34A")
+
+        # If backend reports disconnected even while state flag is True, hide button.
+        self.camera.is_connected = False
+        self.ui.refresh_status()
+        self.assertEqual(self.ui.btn_record.winfo_manager(), "")
+        self.assertEqual(self.ui.lbl_stats.cget("text"), "No camera connected")
+
+    def test_disconnect_during_recording_stops_engine_and_resets_ui(self):
+        self.ctx.state['camera_connected'] = True
+        self.camera.is_connected = True
+        self.camera._latest_frame = {'width': 256, 'height': 384}
+        self.ui.refresh_status()
+
+        engine = _FakeEngine(filepath="/tmp/sample.trv", frames_written=42)
+        self.plugin.engine = engine
+        self.ui.refresh_status()
+        self.assertEqual(self.ui.btn_record.cget("text").strip(), "Stop Recording")
+        self.assertTrue(self.ui._btn_is_recording)
+
+        self.ctx.state['camera_connected'] = False
+        self.camera.is_connected = False
+        self.camera._latest_frame = None
+        self.ctx.event_bus.publish('CAMERA_STATE_CHANGED', False)
+
+        self.assertEqual(engine.stop_calls, 1)
+        self.assertIsNone(self.plugin.engine)
+        self.assertEqual(self.ui.btn_record.winfo_manager(), "")
+        self.assertEqual(self.ui.lbl_stats.cget("text"), "No camera connected")
+        self.assertEqual(self.ui.btn_record.cget("text").strip(), "Start Recording")
+        self.assertFalse(self.ui._btn_is_recording)
+        self.assertTrue(any("sample.trv" in msg and "42 frames" in msg for msg in self.logs))
+
+    def test_stop_playback_request_stops_active_playback(self):
+        canvas = tk.Canvas(self.root, width=320, height=240)
+        canvas.pack()
+        self.root.update_idletasks()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "play.trv")
+            _write_trv(path, [_make_frame_bytes(raw_temp=19000 + i * 50) for i in range(20)], fps=60.0)
+
+            player = RecordingPlayer(path, self.ctx)
+            self.plugin.player = player
+            player.start()
+            self.assertTrue(_wait_until(lambda: self.ctx.state.get('frozen_frame_data') is not None))
+
+            overlay = PlaybackOverlay(controller=self.plugin)
+            self.plugin.overlay = overlay
+            overlay.show(canvas)
+            self.assertTrue(overlay.visible)
+
+            self.ui.btn_play.config(state=tk.DISABLED)
+            self.ui.btn_stop_play.config(state=tk.NORMAL)
+
+            self.ctx.event_bus.publish('STOP_PLAYBACK_REQUEST')
+
+            self.assertIsNone(self.plugin.player)
+            self.assertFalse(player.is_alive())
+            self.assertFalse(overlay.visible)
+            self.assertIsNone(self.ctx.state.get('frozen_frame_data'))
+            self.assertEqual(str(self.ui.btn_play.cget("state")), "normal")
+            self.assertEqual(str(self.ui.btn_stop_play.cget("state")), "disabled")
+            self.assertEqual(self.playback_stopped_events, 1)
+            self.assertIn("Stopped playback.", self.logs)
+
+    def test_stop_playback_request_when_idle_is_noop(self):
+        snapshot = {'frame': np.zeros((4,), dtype=np.uint8)}
+        self.ctx.state['frozen_frame_data'] = snapshot
+
+        self.ctx.event_bus.publish('STOP_PLAYBACK_REQUEST')
+
+        self.assertIs(self.ctx.state['frozen_frame_data'], snapshot)
+        self.assertEqual(self.playback_stopped_events, 0)
+        self.assertEqual(self.logs, [])
+
+    def test_cleanup_and_on_unload_unsubscribe_cleanly(self):
+        self.assertIn(self.plugin._on_frame_ready, self.ctx.event_bus._listeners.get('FRAME_READY', []))
+        self.assertIn(
+            self.plugin._on_stop_playback_request,
+            self.ctx.event_bus._listeners.get('STOP_PLAYBACK_REQUEST', []),
+        )
+        self.assertIn(
+            self.plugin._on_camera_state_changed,
+            self.ctx.event_bus._listeners.get('CAMERA_STATE_CHANGED', []),
+        )
+        self.assertIn(
+            self.ui._on_camera_state_changed,
+            self.ctx.event_bus._listeners.get('CAMERA_STATE_CHANGED', []),
+        )
+
+        self.plugin.on_unload(self.ctx)
+
+        self.assertNotIn(self.plugin._on_frame_ready, self.ctx.event_bus._listeners.get('FRAME_READY', []))
+        self.assertNotIn(
+            self.plugin._on_stop_playback_request,
+            self.ctx.event_bus._listeners.get('STOP_PLAYBACK_REQUEST', []),
+        )
+        self.assertNotIn(
+            self.plugin._on_camera_state_changed,
+            self.ctx.event_bus._listeners.get('CAMERA_STATE_CHANGED', []),
+        )
+        self.assertNotIn(
+            self.ui._on_camera_state_changed,
+            self.ctx.event_bus._listeners.get('CAMERA_STATE_CHANGED', []),
+        )
+        self.assertIsNone(self.ui._stats_after_id)
+
+
+if __name__ == "__main__":
+    unittest.main()
