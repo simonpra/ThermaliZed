@@ -24,6 +24,9 @@ class PluginClass(SystemComponent):
         self.context.event_bus.subscribe('FRAME_READY', self._on_frame_ready)
         self.context.event_bus.subscribe('STOP_PLAYBACK_REQUEST', self._on_stop_playback_request)
         self.context.event_bus.subscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
+        self.context.event_bus.subscribe('LOAD_RECORDING_REQUEST', self._on_load_recording_request)
+        self.context.event_bus.subscribe('TOGGLE_RECORDING_REQUEST', self._on_toggle_recording_request)
+        self.context.event_bus.subscribe('TOGGLE_PLAYBACK_PAUSE_REQUEST', self._on_toggle_playback_pause_request)
 
     def get_ui(self, parent_widget, zone):
         if zone == 'left_sidebar':
@@ -36,10 +39,16 @@ class PluginClass(SystemComponent):
         self.context.event_bus.unsubscribe('FRAME_READY', self._on_frame_ready)
         self.context.event_bus.unsubscribe('STOP_PLAYBACK_REQUEST', self._on_stop_playback_request)
         self.context.event_bus.unsubscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
+        self.context.event_bus.unsubscribe('LOAD_RECORDING_REQUEST', self._on_load_recording_request)
+        self.context.event_bus.unsubscribe('TOGGLE_RECORDING_REQUEST', self._on_toggle_recording_request)
+        self.context.event_bus.unsubscribe('TOGGLE_PLAYBACK_PAUSE_REQUEST', self._on_toggle_playback_pause_request)
 
         if self.engine:
+            was_recording = self.engine.is_recording
             self.engine.stop_recording()
             self.engine = None
+            if was_recording:
+                self.context.event_bus.publish('RECORDING_STATE_CHANGED', False)
 
         if self.player:
             self.player.stop_playback()
@@ -92,11 +101,24 @@ class PluginClass(SystemComponent):
         if self.player is not None or has_overlay or has_playback_frame:
             self.stop_playback(log_message="Stopped playback.")
 
+    def _on_load_recording_request(self, _data=None):
+        self.load_recording()
+
+    def _on_toggle_recording_request(self, _data=None):
+        self.toggle_recording()
+
+    def _on_toggle_playback_pause_request(self, _data=None):
+        if self.player is not None:
+            self.player.toggle_pause()
+            if self.overlay is not None:
+                self.overlay._update_button_states()
+
     def _on_camera_state_changed(self, connected):
         if not connected and self.engine and self.engine.is_recording:
             engine = self.engine
             engine.stop_recording()
             self.engine = None
+            self.context.event_bus.publish('RECORDING_STATE_CHANGED', False)
             if engine.error is not None:
                 self.context.event_bus.publish(
                     'LOG_MESSAGE',
@@ -118,6 +140,7 @@ class PluginClass(SystemComponent):
             engine = self.engine
             engine.stop_recording()
             self.engine = None
+            self.context.event_bus.publish('RECORDING_STATE_CHANGED', False)
             if engine.error is not None:
                 self.context.event_bus.publish(
                     'LOG_MESSAGE',
@@ -191,6 +214,7 @@ class PluginClass(SystemComponent):
             on_error=lambda err: self._log_threadsafe(f"Recording error: {err}"),
         )
         self.engine.start_recording()
+        self.context.event_bus.publish('RECORDING_STATE_CHANGED', True)
         self.context.event_bus.publish(
             'LOG_MESSAGE',
             f"Started recording to: {os.path.basename(filepath)} ({fps:.1f} FPS)",
@@ -227,6 +251,8 @@ class PluginClass(SystemComponent):
             was_recording = engine.is_recording
             engine.stop_recording()
             self.engine = None
+            if was_recording:
+                self.context.event_bus.publish('RECORDING_STATE_CHANGED', False)
             if engine.error is not None:
                 self.context.event_bus.publish(
                     'LOG_MESSAGE',

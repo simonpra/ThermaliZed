@@ -1,5 +1,4 @@
 import tkinter as tk
-from tkinter import simpledialog
 from src.core.components.controls.base import BaseControlFrame
 from src.utils.functions import to_degrees_c, to_raw
 from src.gui.components import Checkbox

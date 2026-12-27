@@ -92,8 +92,9 @@ class BaseOverlayControl(BaseControlFrame):
         # Schedule _toggle_overlay to set the initial state of the overlay
         # using Tkinter native method after_idle wich fires
         # once the main loop starts, ensuring the canvas is available
+        self._init_idle_id: Optional[str] = None
         if self.params[param_key]:
-            self.after_idle(self._toggle_overlay)
+            self._init_idle_id = self.after_idle(self._toggle_overlay)
 
         # Let subclasses add their own widgets below the checkbutton.
         self._build_controls()
@@ -121,6 +122,10 @@ class BaseOverlayControl(BaseControlFrame):
 
     def _toggle_overlay(self) -> None:
         """Called when the user clicks the visibility checkbutton."""
+        self._init_idle_id = None
+        if not self.winfo_exists():
+            return
+
         canvas = self._get_canvas()
         if canvas is None:
             self.context.event_bus.publish('LOG_MESSAGE', "Error: Renderer canvas not found.")
@@ -137,3 +142,17 @@ class BaseOverlayControl(BaseControlFrame):
         else:
             self._overlay.hide()
             self.context.event_bus.publish('LOG_MESSAGE', "Overlay hidden.")
+
+    def cleanup(self) -> None:
+        """Cancel pending idle init and clean up the managed overlay."""
+        if self._init_idle_id is not None:
+            try:
+                self.after_cancel(self._init_idle_id)
+            except tk.TclError:
+                pass
+            self._init_idle_id = None
+
+        if hasattr(self._overlay, 'cleanup'):
+            self._overlay.cleanup()
+        else:
+            self._overlay.hide()

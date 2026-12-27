@@ -81,6 +81,9 @@ The `AppContext` runs a recurring loop (via `root.after`) at approximately **30 
 > Initial device discovery does **not** run synchronously in `AppContext.__init__`; `ControlDeviceFrame` scans in a background thread when mounted so startup stays responsive.
 
 > [!NOTE]
+> On shutdown, `ThermalApp._on_closing()` calls `context.stop()` first to set `_stopped = True` and cancel the pending `after()` loop ID (`_update_loop_id`) before unloading plugins and destroying the window.
+
+> [!NOTE]
 > This loop is the primary driver of the processing pipeline. Every time `FRAME_READY` is published, it triggers the sequence of Raw, Image, and HUD pipeline hooks.
 
 ---

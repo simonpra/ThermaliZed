@@ -4,7 +4,7 @@ import time
 
 from src.gui.components import CardFrame, Button, Label, Frame, ButtonIcon, Slider
 from src.gui.icons import get_icon
-from src.gui.theme import SIDEBAR_PALETTE
+from src.gui.theme import FONTS, SIDEBAR_PALETTE
 from src.core.components.overlay.canvas_overlay import CanvasOverlay
 
 
@@ -217,10 +217,19 @@ class PlaybackOverlay(CanvasOverlay):
 
     def _build_overlay_content(self, frame: ttk.Frame) -> None:
         frame._exclude_from_export = True
-        bar = tk.Frame(frame, bg="#222222", padx=8, pady=6)
+        frame.configure(padding=0, borderwidth=0)
+        bar = tk.Frame(
+            frame,
+            bg="#141923",
+            highlightthickness=1,
+            highlightbackground="#334155",
+            bd=0,
+            padx=8,
+            pady=6,
+        )
         bar.pack(fill=tk.BOTH, expand=True)
 
-        buttons_frame = tk.Frame(bar, bg="#222222")
+        buttons_frame = tk.Frame(bar, bg="#141923")
         buttons_frame.pack(side=tk.TOP, fill=tk.X, pady=(0, 4))
 
         self.btn_step_back = ButtonIcon(
@@ -228,7 +237,7 @@ class PlaybackOverlay(CanvasOverlay):
             icon_name="step-backward",
             size=24,
             color="#ffffff",
-            bg="#222222",
+            bg="#141923",
             command=self._step_backward,
         )
         self.btn_step_back.pack(side=tk.LEFT, padx=6, expand=True)
@@ -238,7 +247,7 @@ class PlaybackOverlay(CanvasOverlay):
             icon_name="pause",
             size=24,
             color="#ffffff",
-            bg="#222222",
+            bg="#141923",
             command=self._toggle_play_pause,
         )
         self.btn_play_pause.pack(side=tk.LEFT, padx=6, expand=True)
@@ -248,7 +257,7 @@ class PlaybackOverlay(CanvasOverlay):
             icon_name="step-forward",
             size=24,
             color="#ffffff",
-            bg="#222222",
+            bg="#141923",
             command=self._step_forward,
         )
         self.btn_step_fwd.pack(side=tk.LEFT, padx=6, expand=True)
@@ -256,9 +265,9 @@ class PlaybackOverlay(CanvasOverlay):
         self.lbl_frame_counter = tk.Label(
             bar,
             text="0 / 0",
-            bg="#222222",
-            fg="#dddddd",
-            font=("", 9),
+            bg="#141923",
+            fg="#E2E8F0",
+            font=FONTS["mono"],
         )
         self.lbl_frame_counter.pack(side=tk.TOP, pady=(0, 4))
 

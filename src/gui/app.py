@@ -151,13 +151,19 @@ class ThermalApp(tk.Tk):
         Application shutdown handler. Cleans up camera resources and notifies
         plugins to safely unmount and save state.
         """
+        self.context.stop()
+
+        app_menu = getattr(self, 'app_menu', None)
+        if app_menu is not None and hasattr(app_menu, 'cleanup'):
+            app_menu.cleanup()
+
         # Notify plugins of unload
         for plugin in self.context.plugins:
             try:
                 plugin.on_unload(self.context)
             except Exception as e:
                 print(f"Error unloading plugin: {e}")
-                
+
         camera = self.context.get_service('camera')
         if camera:
             camera.stop()

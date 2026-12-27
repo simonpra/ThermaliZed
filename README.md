@@ -30,7 +30,7 @@ The built-in **Video Recorder** panel (left sidebar) saves the raw sensor stream
 
 - **Start / Stop Recording**: choose a file (default folder `~/Pictures/TC001_Recordings`); live stats show duration, frames and size.
 - **Load Recording**: opens the file and shows a transport overlay on the canvas (⏮ step back, ⏯ play/pause, ⏭ step forward, timeline slider).
-- **Stop Playback / Resume Live**: returns to the camera feed.
+- **Stop Playback / Resume Live**: returns to the camera feed (or press `Escape`; press `Space` to play/pause during playback).
 - Inspect or convert a file from the command line:
 
   ```bash
@@ -133,6 +133,8 @@ HUD Engine internals and plugin drawing API: [docs/HUD_ENGINE.md](docs/HUD_ENGIN
 Recorder, playback and `.trv` file format: [docs/RECORDER.md](docs/RECORDER.md)
 
 Spatial calibration workflows, tips & pipeline internals: [docs/CALIBRATION.md](docs/CALIBRATION.md)
+
+Keyboard shortcuts & canvas controls: [docs/KEYBINDINGS.md](docs/KEYBINDINGS.md)
 
 ## Examples
 

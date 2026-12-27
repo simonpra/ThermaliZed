@@ -2,6 +2,7 @@ import importlib
 import pkgutil
 import sys
 import os
+import tkinter as tk
 
 from src.core.events import EventBus
 from src.core.device_manager import ThermalDeviceManager
@@ -40,17 +41,33 @@ class AppContext:
         self._load_external_plugins()
         
         # Start camera loop
+        self._stopped = False
+        self._update_loop_id = None
         self.update_interval = int(1000 / 30) # 30 FPS
-        self.root.after(self.update_interval, self._update_loop)
+        self._update_loop_id = self.root.after(self.update_interval, self._update_loop)
 
         self.event_bus.publish('LOG_MESSAGE', "System Started. Plugins Loaded.")
-        
+
+    def stop(self) -> None:
+        """Stop the periodic frame dispatch loop and cancel any pending callback."""
+        self._stopped = True
+        if self._update_loop_id is not None:
+            try:
+                self.root.after_cancel(self._update_loop_id)
+            except tk.TclError:
+                pass
+            self._update_loop_id = None
+
     def _update_loop(self):
         """
         Main application loop running at a fixed interval (e.g., 30 FPS).
         Fetches the latest frame from the camera service or shared state and 
         broadcasts it to all components via the EventBus 'FRAME_READY' event.
         """
+        self._update_loop_id = None
+        if self._stopped:
+            return
+
         # Check if we have a frozen frame loaded
         if 'frozen_frame_data' in self.state and self.state['frozen_frame_data'] is not None:
             frame_data = self.state['frozen_frame_data']
@@ -60,8 +77,9 @@ class AppContext:
             frame_data = self.camera.get_latest_frame()
             if frame_data:
                 self.event_bus.publish('FRAME_READY', frame_data)
-        
-        self.root.after(self.update_interval, self._update_loop)
+
+        if not self._stopped:
+            self._update_loop_id = self.root.after(self.update_interval, self._update_loop)
         
     def register_service(self, name, service):
         """
@@ -134,7 +152,7 @@ class AppContext:
                     if hasattr(module, 'PluginClass'):
                         # Allow plugins to be disabled with a class attribute
                         if not getattr(module.PluginClass, 'enabled', True):
-                            print(f"Skipp  Plugin: {module_name}")
+                            print(f"Skipped Plugin: {module_name}")
                             continue
 
                         plugin_instance = module.PluginClass()

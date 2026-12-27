@@ -192,6 +192,10 @@ class PluginClass(SystemComponent):
         # Cache the raw pipeline payload so we can forward it via HUD_DRAW
         self.context.event_bus.subscribe('IMAGE_PIPELINE', self._cache_raw)
 
+    def on_unload(self, context):
+        context.event_bus.unsubscribe('FRAME_READY', self._handle_frame)
+        context.event_bus.unsubscribe('IMAGE_PIPELINE', self._cache_raw)
+
     def _cache_raw(self, data, raw):
         if self.view:
             self.view._cache_raw(data, raw)

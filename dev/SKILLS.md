@@ -94,6 +94,12 @@ Camera/File → CALIBRATION_PIPELINE → RAW_FRAME_PIPELINE → Normalization/Co
 | `CAMERA_STATE_CHANGED` | publish | `bool` (`True` on connect, `False` on disconnect) |
 | `STOP_PLAYBACK_REQUEST` | publish | `None` (stops active `.trv` playback synchronously before loading a snapshot or resuming live) |
 | `PLAYBACK_STOPPED` | publish | `None` (broadcast after `RecordingPlayer` stops and playback state is cleared) |
+| `LOAD_RECORDING_REQUEST` | publish | `None` (menu/shortcut trigger to open the `.trv` file picker) |
+| `TOGGLE_RECORDING_REQUEST` | publish | `None` (menu/shortcut trigger to start or stop `.trv` recording) |
+| `TOGGLE_PLAYBACK_PAUSE_REQUEST` | publish | `None` (`Space` shortcut trigger to play/pause active `.trv` playback) |
+| `RECORDING_STATE_CHANGED` | publish | `bool` (`True` when recording starts, `False` on every stop path; syncs menu label) |
+| `RESUME_LIVE_REQUEST` | publish | `None` (`Escape` shortcut trigger to clear a frozen snapshot and resume live) |
+| `EXIT_CALIBRATION_MODE_REQUEST` | publish | `None` (`Escape` shortcut trigger to exit canvas calibration edit mode) |
 
 ---
 

@@ -269,12 +269,16 @@ class CalibrationFrame(BaseControlFrame):
             self._flat_field_frame.grid_forget()
             self._gradient_frame.grid(row=0, column=0, sticky=tk.EW)
 
-    def _set_canvas_edit_state(self, active: bool) -> None:
+    def set_canvas_edit_state(self, active: bool) -> None:
+        """Enable or disable interactive canvas calibration mode and update button text."""
         self._editing_canvas = bool(active)
         self.btn_canvas_edit.configure(
             text="Done Calibrating" if self._editing_canvas else "Calibrate on Canvas",
         )
         self._on_toggle_canvas_edit(self._editing_canvas)
+
+    def _set_canvas_edit_state(self, active: bool) -> None:
+        self.set_canvas_edit_state(active)
 
     # ------------------------------------------------------------------
     # Event handlers

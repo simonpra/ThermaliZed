@@ -83,12 +83,16 @@ class CanvasOverlay:
     def hide(self) -> None:
         """Remove the overlay from the canvas."""
         if self._window_id and self._canvas:
-            self._canvas.delete(self._window_id)
+            try:
+                self._canvas.delete(self._window_id)
+            except tk.TclError:
+                pass
             self._window_id = None
 
             # Only destroy the frame if we created it ourselves.
             if self._given_frame is None and self.overlay_frame is not None:
-                self.overlay_frame.destroy()
+                if self.overlay_frame.winfo_exists():
+                    self.overlay_frame.destroy()
                 self.overlay_frame = None
 
     @property

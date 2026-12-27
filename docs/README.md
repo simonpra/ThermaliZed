@@ -23,6 +23,7 @@ Understanding the "Micro-Core" architecture is essential for building robust plu
 
 - **[Calibration System](CALIBRATION.md)**: Spatial gradient & flat-field (uniform capture) calibration workflows, practical tips, `.npz` auto-load persistence, and `CALIBRATION_PIPELINE` internals.
 - **[Recorder & Playback](RECORDER.md)**: Recording the raw stream to `.trv`, the file format, playback engine, Python API and the `read_trv.py` tool.
+- **[Keybindings & Shortcuts](KEYBINDINGS.md)**: Complete reference for global menu shortcuts, playback/view keys, dialogs, and canvas mouse interactions.
 
 ---
 

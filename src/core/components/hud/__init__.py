@@ -1,3 +1,4 @@
+import inspect
 import tkinter as tk
 from tkinter import ttk
 import numpy as np
@@ -5,6 +6,11 @@ import numpy as np
 from src.core.plugin_base import SystemComponent
 from src.core.components.overlay.canvas_overlay import CanvasOverlay
 from src.core.components.overlay.base_controls import BaseOverlayControl
+from src.gui.theme import FONTS
+
+HUD_BG = "#141923"
+HUD_BORDER = "#334155"
+HUD_FG = "#F8FAFC"
 
 
 class HudOverlay(CanvasOverlay):
@@ -33,18 +39,32 @@ class HudOverlay(CanvasOverlay):
 
     def __init__(self, **kwargs):
         super().__init__(x=10, y=10, anchor='nw', **kwargs)
-        self._labels: dict[str, ttk.Label] = {}
+        self._labels: dict[str, tk.Label] = {}
+        self._field_arities = {
+            key: len(inspect.signature(fmt).parameters)
+            for key, _, fmt in self._FIELDS
+        }
 
     def _build_overlay_content(self, frame: ttk.Frame) -> None:
-        frame.configure(padding=(6, 4))
+        frame.configure(padding=0, borderwidth=0)
+        inner = tk.Frame(
+            frame,
+            bg=HUD_BG,
+            highlightthickness=1,
+            highlightbackground=HUD_BORDER,
+            bd=0,
+            padx=8,
+            pady=6,
+        )
+        inner.pack(fill=tk.BOTH, expand=True)
         # Create one label per field; we update their text on every METADATA_READY.
         for key, prefix, _ in self._FIELDS:
-            lbl = ttk.Label(
-                frame,
+            lbl = tk.Label(
+                inner,
                 text=f"{prefix}: —",
-                font=("", 11, "normal"),
-                foreground="white",
-                background="#1a1a1a",
+                font=FONTS["mono"],
+                fg=HUD_FG,
+                bg=HUD_BG,
                 anchor="w",
             )
             lbl.pack(fill=tk.X, padx=2, pady=1)
@@ -54,15 +74,13 @@ class HudOverlay(CanvasOverlay):
         """Refresh all label texts from the latest METADATA_READY payload."""
         for key, prefix, fmt in self._FIELDS:
             lbl = self._labels.get(key)
-            if lbl is None:
+            if lbl is None or not lbl.winfo_exists():
                 continue
             val = infos.get(key)
             if val is None:
                 continue
             try:
-                import inspect
-                sig = inspect.signature(fmt)
-                if len(sig.parameters) == 1:
+                if self._field_arities[key] == 1:
                     text = fmt(val)
                 else:
                     text = fmt(val, infos)
@@ -114,12 +132,22 @@ class HudControls(BaseOverlayControl):
         if self._overlay.visible:
             self._overlay.update(infos)
 
+    def cleanup(self) -> None:
+        """Unsubscribe metadata listener and clean up overlay."""
+        self.context.event_bus.unsubscribe('METADATA_READY', self._on_metadata)
+        parent_cleanup = getattr(super(), 'cleanup', None)
+        if callable(parent_cleanup):
+            parent_cleanup()
+        else:
+            self._overlay.hide()
+
 
 class PluginClass(SystemComponent):
     """Core plugin for the thermal HUD overlay."""
 
     def on_load(self, context):
         self.context = context
+        self.ui = None
         self._overlay = HudOverlay()
 
     def get_ui(self, parent_widget, zone):
@@ -127,3 +155,9 @@ class PluginClass(SystemComponent):
             self.ui = HudControls(parent_widget, self.context, self._overlay)
             return self.ui
         return None
+
+    def on_unload(self, context):
+        if self.ui is not None:
+            self.ui.cleanup()
+        if self._overlay is not None:
+            self._overlay.hide()

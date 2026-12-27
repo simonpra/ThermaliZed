@@ -126,6 +126,9 @@ class ConsoleFrame(tk.Frame):
 
 
     def _on_log(self, message):
+        if not self.winfo_exists():
+            return
+
         # Update collapsed state
         self.status_var.set(str(message))
         
@@ -135,11 +138,20 @@ class ConsoleFrame(tk.Frame):
         self.text_area.see(tk.END)
         self.text_area.config(state='disabled')
 
+    def cleanup(self):
+        """Unsubscribe from log events."""
+        self.context.event_bus.unsubscribe('LOG_MESSAGE', self._on_log)
+
 
 class PluginClass(SystemComponent):
     """Core console plugin."""
     def on_load(self, context):
         self.context = context
+        self.console = None
+
+    def on_unload(self, context):
+        if self.console is not None:
+            self.console.cleanup()
 
     def get_ui(self, parent_widget, zone):
         if zone == 'bottom_bar':

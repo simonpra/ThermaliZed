@@ -195,6 +195,13 @@ class GradientOverlay(CanvasOverlay):
         self._image_item_id = None
         self._photo = None
 
+    def cleanup(self) -> None:
+        """Hide the overlay and unsubscribe from all EventBus events."""
+        self.hide()
+        self._context.event_bus.unsubscribe('COLORMAP_CHANGED', self._on_colormap_changed)
+        self._context.event_bus.unsubscribe('METADATA_READY', self._on_hud_data)
+        self._context.event_bus.unsubscribe('HUD_DRAW', self._on_hud_draw)
+
     @property
     def visible(self) -> bool:
         return self._image_item_id is not None and self._canvas is not None and self._canvas.winfo_exists()

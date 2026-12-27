@@ -73,6 +73,9 @@ class PluginClass(SystemComponent):
         # subscribe to the RAW_FRAME_PIPELINE event/stream to hook our image processing function
         context.event_bus.subscribe('RAW_FRAME_PIPELINE', self._on_raw_frame_pipeline)
 
+    def on_unload(self, context):
+        context.event_bus.unsubscribe('RAW_FRAME_PIPELINE', self._on_raw_frame_pipeline)
+
     # Data processor function: called whenever the RAW_FRAME_PIPELINE event is emitted
     def _on_raw_frame_pipeline(
         self,

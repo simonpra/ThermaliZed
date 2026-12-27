@@ -49,8 +49,14 @@ class PluginClass(SystemComponent):
 
     def on_load(self, context):
         self.context = context
+        self.ui = None
         # Register as a RAW_FRAME_PIPELINE stage (fires after 16-bit array is assembled in processor.py)
         context.event_bus.subscribe('RAW_FRAME_PIPELINE', self._on_raw_frame_pipeline)
+
+    def on_unload(self, context):
+        context.event_bus.unsubscribe('RAW_FRAME_PIPELINE', self._on_raw_frame_pipeline)
+        if self.ui is not None:
+            self.ui.cleanup()
 
     def _on_raw_frame_pipeline(self, raw_thermal_16bit: np.ndarray, raw: np.ndarray) -> Optional[np.ndarray]:
         """

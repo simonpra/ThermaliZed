@@ -59,10 +59,16 @@ class PluginClass(SystemComponent):
         context.register_service("calibration", self)
         context.event_bus.subscribe("CALIBRATION_PIPELINE", self._on_calibration_pipeline)
         context.event_bus.subscribe("HUD_DRAW", self._on_hud_draw)
+        context.event_bus.subscribe(
+            "EXIT_CALIBRATION_MODE_REQUEST", self._on_exit_calibration_mode_request
+        )
 
     def on_unload(self, context) -> None:
         context.event_bus.unsubscribe("CALIBRATION_PIPELINE", self._on_calibration_pipeline)
         context.event_bus.unsubscribe("HUD_DRAW", self._on_hud_draw)
+        context.event_bus.unsubscribe(
+            "EXIT_CALIBRATION_MODE_REQUEST", self._on_exit_calibration_mode_request
+        )
         if self.overlay is not None:
             self.overlay.cleanup()
             self.overlay = None
@@ -136,6 +142,12 @@ class PluginClass(SystemComponent):
     def _on_toggle_canvas_edit(self, active: bool) -> None:
         if self.overlay is not None:
             self.overlay.set_editing(active)
+
+    def _on_exit_calibration_mode_request(self, _data=None) -> None:
+        if self.ui is not None and self.ui.winfo_exists():
+            self.ui.set_canvas_edit_state(False)
+        elif self.overlay is not None:
+            self.overlay.set_editing(False)
 
     def _on_live_sample_changed(self, enabled: bool) -> None:
         if self.overlay is not None:

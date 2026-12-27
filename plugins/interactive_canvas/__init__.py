@@ -112,8 +112,17 @@ class PluginClass(SystemComponent):
         context.event_bus.subscribe("HUD_DRAW", self._on_hud_draw)
 
     def on_unload(self, context):
+        context.event_bus.unsubscribe("HUD_DRAW", self._on_hud_draw)
         if self._tick is not None:
             self._tick.stop()
+        if self._hover_item_id is not None and self._canvas is not None:
+            try:
+                self._canvas.delete(self._hover_item_id)
+            except tk.TclError:
+                pass
+            self._hover_item_id = None
+        if self._hud is not None:
+            self._hud.clear(layer=LAYER_INTERACTION)
         self._unbind_canvas()
 
     # ------------------------------------------------------------------

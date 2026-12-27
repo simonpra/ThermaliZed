@@ -28,6 +28,7 @@ class SnapshotFrame(CardFrame):
         self.context.event_bus.subscribe('SAVE_PNG_REQUEST', self._on_save_png_request)
         self.context.event_bus.subscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
         self.context.event_bus.subscribe('PLAYBACK_STOPPED', self._on_playback_stopped)
+        self.context.event_bus.subscribe('RESUME_LIVE_REQUEST', self._on_resume_live_request)
         
         self._build_ui()
         
@@ -39,6 +40,7 @@ class SnapshotFrame(CardFrame):
         self.context.event_bus.unsubscribe('SAVE_PNG_REQUEST', self._on_save_png_request)
         self.context.event_bus.unsubscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
         self.context.event_bus.unsubscribe('PLAYBACK_STOPPED', self._on_playback_stopped)
+        self.context.event_bus.unsubscribe('RESUME_LIVE_REQUEST', self._on_resume_live_request)
         
     def _build_ui(self):
         self.add_header(0, "Snapshot & Freeze", icon="camera")
@@ -162,6 +164,10 @@ class SnapshotFrame(CardFrame):
     def _on_save_png_request(self, data=None):
         self._save_png()
 
+    def _on_resume_live_request(self, _data=None):
+        if self.context.state.get('frozen_frame_data') is not None:
+            self._resume_live()
+
     def _get_snapshot_dir(self):
         initial_dir = os.path.expanduser("~/Pictures/TC001_Snapshots")
         if not os.path.exists(initial_dir):
@@ -264,6 +270,7 @@ class SnapshotFrame(CardFrame):
             self.context.event_bus.publish('LOG_MESSAGE', f"Unsupported file type: {ext}")
 
     def _load_npz(self, filepath):
+        """Load a compressed ``.npz`` snapshot and freeze it as the active frame."""
         try:
             data = np.load(filepath)
             frozen_data = {
@@ -282,6 +289,11 @@ class SnapshotFrame(CardFrame):
             self.context.event_bus.publish('LOG_MESSAGE', f"Failed to load snapshot: {e}")
 
     def _clean_and_convert_data(self, df):
+        """Convert a DataFrame of numeric or ``'°C'``-suffixed values to a float array.
+
+        Unparseable entries become ``NaN`` and are replaced with the frame minimum
+        (defaulting to ``10.0`` °C if all values are ``NaN``).
+        """
         def clean_and_convert(value):
             if isinstance(value, str):
                 try:
@@ -305,6 +317,11 @@ class SnapshotFrame(CardFrame):
         return data
 
     def _create_raw_buffer(self, temperature_celsius_2d):
+        """Pack a 2D Celsius array into a synthetic TC001 dual-half YUY2 frame dict.
+
+        Temperatures are converted to little-endian ``uint16`` raw counts
+        (``(T + 273.15) * 64``) and placed in the bottom radiometric half.
+        """
         thermal_h, thermal_w = temperature_celsius_2d.shape
         
         raw_16bit = (temperature_celsius_2d + 273.15) * 64.0
