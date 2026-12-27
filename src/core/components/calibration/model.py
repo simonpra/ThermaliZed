@@ -12,29 +12,26 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from typing import Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 
 from src.utils.functions import to_degrees_c
+from src.utils.paths import get_user_data_dir
 
 RAW_UNITS_PER_C = 64.0
 CONFIG_FILENAME = "calibration_config.json"
 
 
 def get_app_root() -> str:
-    """Return the writable application root directory (source checkout or executable dir)."""
-    if getattr(sys, "frozen", False):
-        return os.path.dirname(os.path.abspath(sys.executable))
-    # src/core/components/calibration/model.py -> 4 levels up is repo root
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+    """Return the writable user data directory (backward-compatible wrapper)."""
+    return get_user_data_dir(ensure_exists=False)
 
 
 def get_calibrations_dir(base_dir: Optional[str] = None, ensure_exists: bool = True) -> str:
-    """Return the ``calibrations/`` directory inside the application folder."""
-    root = base_dir if base_dir is not None else get_app_root()
+    """Return the ``calibrations/`` directory inside the writable user data directory."""
+    root = base_dir if base_dir is not None else get_user_data_dir(ensure_exists=ensure_exists)
     cal_dir = os.path.join(root, "calibrations")
     if ensure_exists:
         os.makedirs(cal_dir, exist_ok=True)

@@ -27,7 +27,7 @@ class BaseDeviceBackend(abc.ABC):
         pass
 
     @abc.abstractmethod
-    def stop():
+    def stop(self):
         """
         Gracefully stop the capture session.
         """

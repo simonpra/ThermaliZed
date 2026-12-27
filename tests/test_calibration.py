@@ -2,12 +2,15 @@ import os
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from src.core.components.calibration.model import (
     CalibrationProfile,
     fit_plane_to_frame,
+    get_app_root,
+    get_calibrations_dir,
     resolve_default_profile_path,
     sample_patch_delta_c,
 )
@@ -193,6 +196,45 @@ class CalibrationModelTests(unittest.TestCase):
         uncal_spread = float(np.ptp(to_degrees_c(captured_payload["uncalibrated_16bit"])))
         self.assertLess(cal_spread, 0.05)
         self.assertAlmostEqual(uncal_spread, 3.0, delta=0.1)
+
+    def test_frozen_read_only_executable_dir_uses_data_dir(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ro_dir = os.path.join(tmpdir, "readonly_bundle")
+            data_dir = os.path.join(tmpdir, "writable_data")
+            os.makedirs(ro_dir)
+            fake_exe = os.path.join(ro_dir, "ThermaliZed")
+            os.chmod(ro_dir, 0o555)
+            try:
+                env = {
+                    k: v
+                    for k, v in os.environ.items()
+                    if k != "THERMALIZED_PORTABLE"
+                }
+                env["THERMALIZED_DATA_DIR"] = data_dir
+                with patch.dict(os.environ, env, clear=True), patch(
+                    "sys.frozen", True, create=True
+                ), patch("sys.executable", fake_exe):
+                    self.assertEqual(get_app_root(), os.path.abspath(data_dir))
+
+                    cal_dir = get_calibrations_dir()
+                    self.assertEqual(cal_dir, os.path.join(os.path.abspath(data_dir), "calibrations"))
+                    self.assertTrue(os.path.isdir(cal_dir))
+
+                    profile = CalibrationProfile()
+                    profile.enabled = True
+                    profile.mode = "gradient"
+                    profile.delta_c = 1.5
+                    saved_path = os.path.join(cal_dir, "frozen_test.npz")
+                    profile.save(saved_path, set_as_default=True)
+
+                    loaded = CalibrationProfile()
+                    auto_path = loaded.auto_load_default()
+                    self.assertEqual(auto_path, os.path.abspath(saved_path))
+                    self.assertTrue(loaded.enabled)
+                    self.assertAlmostEqual(loaded.delta_c, 1.5)
+                    self.assertEqual(os.listdir(ro_dir), [])
+            finally:
+                os.chmod(ro_dir, 0o755)
 
 
 if __name__ == "__main__":

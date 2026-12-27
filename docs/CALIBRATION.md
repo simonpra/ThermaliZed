@@ -70,7 +70,13 @@ Applies a smooth 1D linear temperature ramp along a user-defined vector **A → 
 
 ## Saving, Loading & Startup Auto-Load
 
-- Calibration profiles are saved as compressed `.npz` files in `<app_folder>/calibrations/`.
+- Calibration profiles are saved as compressed `.npz` files in the OS-standard per-user writable directory:
+  - **macOS**: `~/Library/Application Support/ThermaliZed/calibrations/`
+  - **Windows**: `%APPDATA%\ThermaliZed\calibrations/`
+  - **Linux / POSIX**: `~/.config/thermalized/calibrations/` (or `$XDG_CONFIG_HOME/thermalized/calibrations/`)
+- Optional environment variable overrides:
+  - `THERMALIZED_DATA_DIR=/path/to/dir`: stores calibrations under the specified custom directory.
+  - `THERMALIZED_PORTABLE=1`: stores calibrations next to the executable (frozen builds) or inside the repository root (source checkouts).
 - Whenever you **Save** or **Load** a profile, ThermaliZed records it in `calibrations/calibration_config.json` and **automatically reloads it on startup**.
 - If `calibration_config.json` is absent but `.npz` files exist in `calibrations/`, the most recently modified `.npz` profile is loaded automatically.
 - Use **Reset** to clear the active calibration parameters and disable calibration.
