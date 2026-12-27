@@ -25,6 +25,7 @@ class ApplicationMenu:
         if is_macos:
             self.file_menu.add_command(label="Load Snapshot...", command=self._load_snapshot, accelerator="Cmd+O")
             self.file_menu.add_command(label="Save Snapshot...", command=self._save_snapshot, accelerator="Cmd+S")
+            self.file_menu.add_command(label="Save as PNG...", command=self._save_png, accelerator="Cmd+E")
             
             # Hook into native macOS Application menu (the one named "Python" when running from CLI)
             # When bundled with PyInstaller, this will automatically become "About ThermaliZed"
@@ -39,6 +40,7 @@ class ApplicationMenu:
         else:
             self.file_menu.add_command(label="Load Snapshot...", command=self._load_snapshot, accelerator="Ctrl+O")
             self.file_menu.add_command(label="Save Snapshot...", command=self._save_snapshot, accelerator="Ctrl+S")
+            self.file_menu.add_command(label="Save as PNG...", command=self._save_png, accelerator="Ctrl+E")
             self.file_menu.add_separator()
             self.file_menu.add_command(label="Exit", command=self._quit_app, accelerator="Alt+F4")
             
@@ -53,9 +55,11 @@ class ApplicationMenu:
         if is_macos:
             self.root.bind("<Command-o>", lambda e: self._load_snapshot())
             self.root.bind("<Command-s>", lambda e: self._save_snapshot())
+            self.root.bind("<Command-e>", lambda e: self._save_png())
         else:
             self.root.bind("<Control-o>", lambda e: self._load_snapshot())
             self.root.bind("<Control-s>", lambda e: self._save_snapshot())
+            self.root.bind("<Control-e>", lambda e: self._save_png())
             
     def _show_about(self):
         show_about_dialog(self.root, getattr(self.app, 'version', 'Unknown'))
@@ -74,3 +78,7 @@ class ApplicationMenu:
     def _save_snapshot(self):
         if hasattr(self.app, 'context'):
             self.app.context.event_bus.publish("SAVE_SNAPSHOT_REQUEST")
+
+    def _save_png(self):
+        if hasattr(self.app, 'context'):
+            self.app.context.event_bus.publish("SAVE_PNG_REQUEST")

@@ -5,21 +5,27 @@ import os
 import time
 
 from src.core.plugin_base import SystemComponent
-from src.gui.components import CardFrame, Button, Frame
+from src.core.components.snapshot.png_export import render_export_image
+from src.gui.components import CardFrame, Button, Checkbox, Frame
+from src.gui.theme import SIDEBAR_PALETTE
 
 class SnapshotFrame(CardFrame):
     """
     Snapshot plugin UI component. Provides tools for saving the current raw thermal 
-    frame to disk, and loading frozen files for offline processing.
+    frame to disk, exporting PNG images, and loading frozen files for offline processing.
     """
     def __init__(self, parent, context, **kwargs):
         super().__init__(parent, **kwargs)
         self.context = context
         self.last_frame_data = None
+        params = self.context.state.setdefault('params', {})
+        params.setdefault('png_include_overlays', True)
+        self.include_overlays_var = tk.BooleanVar(value=bool(params['png_include_overlays']))
         
         self.context.event_bus.subscribe('FRAME_READY', self._on_frame_ready)
         self.context.event_bus.subscribe('LOAD_SNAPSHOT_REQUEST', self._on_load_request)
         self.context.event_bus.subscribe('SAVE_SNAPSHOT_REQUEST', self._on_save_request)
+        self.context.event_bus.subscribe('SAVE_PNG_REQUEST', self._on_save_png_request)
         
         self._build_ui()
         
@@ -28,6 +34,7 @@ class SnapshotFrame(CardFrame):
         self.context.event_bus.unsubscribe('FRAME_READY', self._on_frame_ready)
         self.context.event_bus.unsubscribe('LOAD_SNAPSHOT_REQUEST', self._on_load_request)
         self.context.event_bus.unsubscribe('SAVE_SNAPSHOT_REQUEST', self._on_save_request)
+        self.context.event_bus.unsubscribe('SAVE_PNG_REQUEST', self._on_save_png_request)
         
     def _build_ui(self):
         self.add_header(0, "Snapshot & Freeze", icon="camera")
@@ -48,7 +55,7 @@ class SnapshotFrame(CardFrame):
             tools_frame,
             text="Load Snapshot",
             variant="secondary",
-            icon="image",
+            icon="folder",
             command=self._load_snapshot,
         )
         self.btn_load.pack(side=tk.TOP, fill=tk.X, pady=(0, 6))
@@ -63,6 +70,36 @@ class SnapshotFrame(CardFrame):
         )
         self.btn_resume.pack(side=tk.TOP, fill=tk.X, pady=0)
 
+        tk.Frame(
+            tools_frame,
+            height=1,
+            bg=SIDEBAR_PALETTE["DIVIDER"],
+            bd=0,
+            highlightthickness=0,
+        ).pack(fill=tk.X, pady=(8, 8))
+
+        self.btn_save_png = Button(
+            tools_frame,
+            text="Save as PNG",
+            variant="secondary",
+            icon="image",
+            command=self._save_png,
+        )
+        self.btn_save_png.pack(side=tk.TOP, fill=tk.X, pady=(0, 4))
+
+        self.chk_include_overlays = Checkbox(
+            tools_frame,
+            text="Include overlays",
+            variable=self.include_overlays_var,
+            command=self._on_include_overlays_toggled,
+        )
+        self.chk_include_overlays.pack(side=tk.TOP, anchor=tk.W, pady=(0, 0))
+
+    def _on_include_overlays_toggled(self):
+        self.context.state.setdefault('params', {})['png_include_overlays'] = bool(
+            self.include_overlays_var.get()
+        )
+
     def _on_frame_ready(self, frame_data):
         # We just keep a copy of the latest live frame for snapping
         # Only update if we are not currently frozen, or if we want to snap
@@ -76,17 +113,54 @@ class SnapshotFrame(CardFrame):
     def _on_load_request(self, data=None):
         self._load_snapshot()
 
-    def _take_snapshot(self):
-        if not self.last_frame_data:
-            self.context.event_bus.publish('LOG_MESSAGE', "Error: No frame data available to snapshot.")
-            return
+    def _on_save_png_request(self, data=None):
+        self._save_png()
 
+    def _get_snapshot_dir(self):
         initial_dir = os.path.expanduser("~/Pictures/TC001_Snapshots")
         if not os.path.exists(initial_dir):
             try:
                 os.makedirs(initial_dir)
             except OSError:
                 initial_dir = os.path.expanduser("~")
+        return initial_dir
+
+    def _save_png(self):
+        include_overlays = bool(self.include_overlays_var.get())
+        export_img = render_export_image(self.context, include_overlays=include_overlays)
+        if export_img is None:
+            self.context.event_bus.publish(
+                'LOG_MESSAGE', "Error: No rendered frame available to save as PNG."
+            )
+            return
+
+        initial_dir = self._get_snapshot_dir()
+        timestamp_str = time.strftime("%Y%m%d_%H%M%S")
+        default_name = f"tc001_thermal_{timestamp_str}.png"
+
+        filepath = filedialog.asksaveasfilename(
+            initialdir=initial_dir,
+            title="Save as PNG",
+            initialfile=default_name,
+            defaultextension=".png",
+            filetypes=(("PNG Images", "*.png"), ("All Files", "*.*"))
+        )
+
+        if filepath:
+            try:
+                export_img.save(filepath, format="PNG")
+                self.context.event_bus.publish(
+                    'LOG_MESSAGE', f"Saved PNG to: {os.path.basename(filepath)}"
+                )
+            except OSError as e:
+                self.context.event_bus.publish('LOG_MESSAGE', f"Failed to save PNG: {e}")
+
+    def _take_snapshot(self):
+        if not self.last_frame_data:
+            self.context.event_bus.publish('LOG_MESSAGE', "Error: No frame data available to snapshot.")
+            return
+
+        initial_dir = self._get_snapshot_dir()
 
         timestamp_str = time.strftime("%Y%m%d_%H%M%S")
         default_name = f"tc001_snap_{timestamp_str}.npz"

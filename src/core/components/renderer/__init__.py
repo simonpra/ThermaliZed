@@ -170,6 +170,7 @@ class ThermalViewFrame(ttk.Frame):
         self.context.state['rendered_frame'] = {
             'rgb': rgb_image,
             'bbox': bbox,
+            'image_id': self._image_id,
         }
         hud_context = {
             'canvas': self.canvas,

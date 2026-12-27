@@ -28,5 +28,6 @@ DEFAULT_PARAMS = {
     'gradient_step': 0.0,
     'overlay_gradient_visible': True,
     'overlay_hud_visible': False,
+    'png_include_overlays': True,
     'calibration_rev': 0,
 }

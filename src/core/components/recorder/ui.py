@@ -185,6 +185,7 @@ class PlaybackOverlay(CanvasOverlay):
         super().hide()
 
     def _build_overlay_content(self, frame: ttk.Frame) -> None:
+        frame._exclude_from_export = True
         bar = tk.Frame(frame, bg="#222222", padx=8, pady=6)
         bar.pack(fill=tk.BOTH, expand=True)
 
