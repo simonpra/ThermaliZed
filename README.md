@@ -153,3 +153,8 @@ https://github.com/user-attachments/assets/304a9ccd-7da5-4aaa-b65e-ed2e02f7c480
 Texture & Contrast on loaded file
 
 https://github.com/user-attachments/assets/dde45412-b15c-42bd-ad21-ff663183d3a0
+
+
+## License
+
+[MIT](LICENSE) © 2026 Simon Pra and ThermaliZed contributors.
