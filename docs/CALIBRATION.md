@@ -26,7 +26,7 @@ Captures a 2D non-uniformity map from a uniform target and subtracts it (mean-ce
 1. Let the camera warm up for **3–5 minutes** so the housing reaches a steady temperature.
 2. Place the camera **relatively close** to a **uniform, matte, non-reflective surface** so the surface fills 100% of the frame.
 3. In the **Calibration** card, select **Mode → Flat-Field** and click **Capture Uniform Frame**:
-   - On a **live feed**, ThermaliZed automatically averages **8 consecutive uncalibrated frames** to suppress temporal noise.
+   - On a **live feed**, ThermaliZed automatically averages **8 consecutive uncalibrated frames** to suppress temporal noise. The capture is cancelled if the camera disconnects, a snapshot or recording is opened, **Reset** is pressed, or it has not completed within about 5 seconds.
    - On a **frozen snapshot**, it captures immediately from that frame.
 4. Adjust **Smoothing (σ)** (default `6.0 px`):
    - Higher `σ` (e.g., `6–12`) keeps only the smooth optical shading/gradient and avoids baking random pixel noise or tiny surface texture into the offset map.

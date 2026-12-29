@@ -35,6 +35,7 @@ class CalibrationFrame(BaseControlFrame):
         on_live_sample_changed: Callable[[bool], None],
         on_request_flat_field_capture: Callable[[], None],
         get_latest_uncalibrated: Callable[[], Optional[object]],
+        on_cancel_flat_field_capture: Optional[Callable[[], None]] = None,
         **kwargs,
     ) -> None:
         super().__init__(parent, context=context, **kwargs)
@@ -44,6 +45,7 @@ class CalibrationFrame(BaseControlFrame):
         self._on_live_sample_changed = on_live_sample_changed
         self._on_request_flat_field_capture = on_request_flat_field_capture
         self._get_latest_uncalibrated = get_latest_uncalibrated
+        self._on_cancel_flat_field_capture = on_cancel_flat_field_capture
 
         self._syncing = False
         self._editing_canvas = False
@@ -379,6 +381,8 @@ class CalibrationFrame(BaseControlFrame):
             self.context.event_bus.publish("LOG_MESSAGE", f"Failed to load calibration: {e}")
 
     def _on_reset(self) -> None:
+        if self._on_cancel_flat_field_capture is not None:
+            self._on_cancel_flat_field_capture()
         self.profile.reset()
         if self._editing_canvas:
             self._set_canvas_edit_state(False)
