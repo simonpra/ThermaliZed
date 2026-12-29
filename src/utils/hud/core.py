@@ -64,8 +64,9 @@ class HUDEngine:
         canvas: The underlying ``tk.Canvas``.
         mapper: :class:`~src.utils.hud.mapper.CoordMapper` — sensor ↔ canvas
             coordinate transform.  Configure via :meth:`set_sensor_mapping`.
-        image_cache: Per-frame ``PhotoImage`` reference dict.  Keeps PIL
-            objects alive so Tkinter doesn't garbage-collect them.
+        image_cache: ``PhotoImage`` references for the images on the canvas.
+            Keeps them alive so Tkinter doesn't garbage-collect them;
+            :meth:`clear` releases those of the items it deletes.
     """
 
     def __init__(self, canvas: tk.Canvas) -> None:
@@ -122,6 +123,7 @@ class HUDEngine:
                     self.canvas.delete(item)
                 except tk.TclError:
                     pass
+                self.image_cache.pop(f"item_{item}", None)
             # Invalidate the full frame_registry so dedup tokens are not
             # stale for re-draws on cleared layers.
             self._frame_registry.clear()

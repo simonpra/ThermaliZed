@@ -112,7 +112,8 @@ def create_rounded_rect(
         fill_rgba: Fill colour as ``(r, g, b, a)`` or colour string.
         outline_rgba: Outline colour or ``None`` for no outline.
         rect_cache: Cross-frame PIL image cache (mutated in place).
-        image_cache: Per-frame PhotoImage reference cache (mutated in place).
+        image_cache: PhotoImage references keyed by canvas item (mutated in
+            place).  Drop the entry when the item is deleted.
 
     Returns:
         Canvas item ID.
@@ -149,9 +150,10 @@ def create_rounded_rect(
         photo = ImageTk.PhotoImage(img)
         rect_cache[cache_key] = photo
 
-    # Keep PhotoImage alive for this frame
-    image_cache[f"rect_{x1}_{y1}_{w}_{h}_{id(photo)}"] = photo
-    return canvas.create_image(x1, y1, image=photo, anchor="nw")
+    item = canvas.create_image(x1, y1, image=photo, anchor="nw")
+    # Tk needs the PhotoImage referenced for as long as the item exists.
+    image_cache[f"item_{item}"] = photo
+    return item
 
 
 def create_svg_icon(
