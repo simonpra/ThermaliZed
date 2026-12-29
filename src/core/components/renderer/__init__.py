@@ -154,8 +154,13 @@ class ThermalViewFrame(ttk.Frame):
             rgb_image = cv2.resize(rgb_image, (new_w, new_h), interpolation=cv2.INTER_NEAREST)
             
         pil_img = Image.fromarray(rgb_image)
-        self._photo_image = ImageTk.PhotoImage(image=pil_img)
-        
+        # Pasting into the existing PhotoImage is much cheaper than a new one.
+        photo = self._photo_image
+        if photo is None or (photo.width(), photo.height()) != pil_img.size:
+            self._photo_image = ImageTk.PhotoImage(image=pil_img)
+        else:
+            photo.paste(pil_img)
+
         if self._image_id is None:
             self._image_id = self.canvas.create_image(
                 self.current_width//2, self.current_height//2, 
@@ -164,7 +169,8 @@ class ThermalViewFrame(ttk.Frame):
             )
         else:
             self.canvas.coords(self._image_id, self.current_width//2, self.current_height//2)
-            self.canvas.itemconfig(self._image_id, image=self._photo_image)
+            if self._photo_image is not photo:
+                self.canvas.itemconfig(self._image_id, image=self._photo_image)
 
         # Fire HUD_DRAW *after* the image is in its final position so
         # overlay plugins can use the built-in sensor coordinate mapping.
