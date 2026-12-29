@@ -4,6 +4,9 @@ from src.core.components.controls.base import BaseControlFrame
 from src.gui.components import Label, Button, Combobox, Frame, StatusBadge
 
 
+STATUS_POLL_MS = 200
+
+
 class ControlDeviceFrame(BaseControlFrame):
     def __init__(self, parent, **kwargs):
         super().__init__(parent, **kwargs)
@@ -14,6 +17,7 @@ class ControlDeviceFrame(BaseControlFrame):
         self._scan_thread = None
         self._pending_scan_result = None
         self._scan_poll_id = None
+        self._status_poll_id = None
 
         row = 0
         self.add_section_header(
@@ -116,13 +120,18 @@ class ControlDeviceFrame(BaseControlFrame):
         self._apply_scan_results(*result)
 
     def destroy(self):
-        if self._scan_poll_id is not None:
+        for name in ('_scan_poll_id', '_status_poll_id'):
+            self._cancel_after(name)
+        super().destroy()
+
+    def _cancel_after(self, name):
+        after_id = getattr(self, name)
+        if after_id is not None:
             try:
-                self.after_cancel(self._scan_poll_id)
+                self.after_cancel(after_id)
             except (RuntimeError, tk.TclError):
                 pass
-            self._scan_poll_id = None
-        super().destroy()
+            setattr(self, name, None)
 
     def _apply_scan_results(self, scan_gen, devices, error):
         if scan_gen != self._scan_gen:
@@ -162,6 +171,8 @@ class ControlDeviceFrame(BaseControlFrame):
             self.device_var.set(display_names[0])
             self.connect_btn.config(state="disabled" if is_connected else "normal")
             self.context.event_bus.publish('LOG_MESSAGE', f"Found {len(display_names)} device(s)")
+            if not is_connected and getattr(self.context.get_service('camera'), 'is_simulated', False):
+                self._on_connect()
         else:
             self.device_combo.config(values=["No devices found"])
             if not is_connected:
@@ -179,12 +190,12 @@ class ControlDeviceFrame(BaseControlFrame):
                     camera.start(idx)
                     self.context.state['camera_connected'] = True
                     self.refresh_btn.config(state="disabled")
-                    self.status_var.set("Connected")
-                    self.status_badge.set_status("Connected", variant="success")
+                    self._show_status(getattr(camera, 'status', 'streaming'))
                     self.connect_btn.configure(text="Disconnect", variant="danger", command=self._on_disconnect)
                     self.device_combo.configure(state="disabled")
                     self.context.event_bus.publish('CAMERA_STATE_CHANGED', True)
-                    self.context.event_bus.publish('LOG_MESSAGE', f"Connected to camera index {idx}")
+                    self.context.event_bus.publish('LOG_MESSAGE', f"Connecting to camera index {idx}")
+                    self._status_poll_id = self.after(STATUS_POLL_MS, self._poll_status)
                 else:
                     self.status_var.set("Camera Service Not Found")
                     self.status_badge.set_status("Error", variant="error")
@@ -193,7 +204,31 @@ class ControlDeviceFrame(BaseControlFrame):
                 self.status_badge.set_status("Error", variant="error")
                 self.context.event_bus.publish('LOG_MESSAGE', f"Error connecting: {e}")
 
+    def _show_status(self, status):
+        text, variant = ("Connected", "success") if status == 'streaming' else ("Connecting...", "neutral")
+        if self.status_var.get() != text:
+            self.status_var.set(text)
+            self.status_badge.set_status(text, variant=variant)
+
+    def _poll_status(self):
+        """Follow the capture session, and disconnect when the camera is lost."""
+        self._status_poll_id = None
+        if not self.winfo_exists() or not self.context.state.get('camera_connected', False):
+            return
+        camera = self.context.get_service('camera')
+        status = getattr(camera, 'status', 'streaming')
+        if status in ('lost', 'stopped'):
+            reason = getattr(camera, 'error', None) or "Capture stopped"
+            self._on_disconnect()
+            self.status_var.set("Camera lost")
+            self.status_badge.set_status("Camera lost", variant="error")
+            self.context.event_bus.publish('LOG_MESSAGE', f"Camera lost: {reason}")
+            return
+        self._show_status(status)
+        self._status_poll_id = self.after(STATUS_POLL_MS, self._poll_status)
+
     def _on_disconnect(self):
+        self._cancel_after('_status_poll_id')
         try:
             camera = self.context.get_service('camera')
             if camera:
