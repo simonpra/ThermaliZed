@@ -23,6 +23,7 @@ All notable changes to the Thermal Viewer application will be documented in this
 - `.xls` files are no longer offered for import. Use `.xlsx` or `.csv`.
 - Imported CSV and Excel frames are no longer spatially calibrated.
 - The sidebar is more compact.
+- Smaller downloads: pandas is no longer needed to read Excel files.
 - A notice is shown while the sensor calibrates, instead of a black view.
 
 ### Fixed

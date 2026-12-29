@@ -16,7 +16,6 @@ hiddenimports = [
     'PIL.ImageTk',
     'PIL._tkinter_finder',
     'tkinter',
-    'pandas',
     'openpyxl',
 ]
 hiddenimports += collect_submodules('src.core.components')
@@ -67,6 +66,8 @@ a = Analysis(
     noarchive=False,
     optimize=0,
 )
+# OpenCV only needs this 28 MB library for video files. Cameras use DirectShow.
+a.binaries = [b for b in a.binaries if 'opencv_videoio_ffmpeg' not in b[0]]
 pyz = PYZ(a.pure)
 
 exe = EXE(

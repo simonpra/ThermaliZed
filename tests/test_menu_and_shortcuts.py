@@ -405,7 +405,7 @@ class TestComponentRequestWiring(unittest.TestCase):
                 mock_resume.assert_called_once()
 
             # Data method docstrings present
-            for method_name in ("_load_npz", "_clean_and_convert_data", "_create_raw_buffer"):
+            for method_name in ("_load_npz", "_create_raw_buffer"):
                 doc = getattr(SnapshotFrame, method_name).__doc__
                 self.assertTrue(doc and doc.strip(), f"{method_name} should have a docstring")
         finally:

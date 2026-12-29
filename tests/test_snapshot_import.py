@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 import unittest
 
 import numpy as np
+import openpyxl
 
 from src.core.components.snapshot import (
     MAX_TEMP_C,
@@ -12,6 +15,7 @@ from src.core.components.snapshot import (
     cells_to_array,
     clean_temperatures,
     parse_csv_text,
+    read_xlsx,
 )
 
 _EXPECTED = [[21.5, 22.0], [23.0, 24.5]]
@@ -39,6 +43,43 @@ class ParseCsvTextTests(unittest.TestCase):
     def test_separator_and_decimal_mark_not_guessed_from_first_line(self):
         data = parse_csv_text("20\n21,5;22\n")
         np.testing.assert_array_equal(data, [[20, np.nan], [21.5, 22]])
+
+
+class ReadXlsxTests(unittest.TestCase):
+    def _read(self, rows, edit=None):
+        workbook = openpyxl.Workbook()
+        for row in rows:
+            workbook.active.append(row)
+        if edit:
+            edit(workbook)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'frame.xlsx')
+            workbook.save(path)
+            return read_xlsx(path)
+
+    def test_gaps_text_and_short_rows(self):
+        data = self._read([[21.5, "22 °C", 23], [None, "x"], [], [24]])
+        nan = np.nan
+        np.testing.assert_array_equal(
+            data, [[21.5, 22, 23], [nan, nan, nan], [nan, nan, nan], [24, nan, nan]]
+        )
+
+    def test_empty_formatted_cells_do_not_enlarge_the_image(self):
+        def edit(workbook):
+            workbook.active.cell(9, 9).number_format = '0.0'
+
+        self.assertEqual(self._read([[1, 2], [3, 4]], edit).shape, (2, 2))
+
+    def test_first_sheet_is_read_even_if_another_is_active(self):
+        def edit(workbook):
+            workbook.create_sheet("other").append([9, 9, 9])
+            workbook.active = 1
+
+        np.testing.assert_array_equal(self._read([[1, 2]], edit), [[1, 2]])
+
+    def test_empty_sheet_is_refused(self):
+        with self.assertRaises(ValueError):
+            clean_temperatures(self._read([]))
 
 
 class CleanTemperaturesTests(unittest.TestCase):

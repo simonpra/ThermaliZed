@@ -56,6 +56,26 @@ def parse_csv_text(text):
     return cells_to_array(rows, decimal_comma=separator != ',')
 
 
+def read_xlsx(filepath):
+    """Read the first sheet into a 2D float array, ``NaN`` where unreadable."""
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(filepath, read_only=True, data_only=True)
+    try:
+        sheet = workbook.worksheets[0]
+        sheet.reset_dimensions()  # some programs write a wrong size in the file
+        rows = [list(row) for row in sheet.iter_rows(values_only=True)]
+    finally:
+        workbook.close()
+    # Formatted but empty cells at the end would otherwise enlarge the image.
+    for row in rows:
+        while row and row[-1] in (None, ''):
+            row.pop()
+    while rows and not rows[-1]:
+        rows.pop()
+    return cells_to_array(rows)
+
+
 def clean_temperatures(data):
     """Make a float array of °C (``NaN`` = unreadable) safe to pack as raw counts.
 
@@ -377,8 +397,6 @@ class SnapshotFrame(CardFrame):
         except Exception as e:
             self.context.event_bus.publish('LOG_MESSAGE', f"Failed to load snapshot: {e}")
 
-    _clean_and_convert_data = staticmethod(clean_temperatures)
-
     def _create_raw_buffer(self, temperature_celsius_2d):
         """Pack a 2D Celsius array into a synthetic TC001 dual-half YUY2 frame dict.
 
@@ -414,7 +432,7 @@ class SnapshotFrame(CardFrame):
         try:
             with open(filepath, encoding='utf-8-sig', newline='') as fh:
                 data = parse_csv_text(fh.read())
-            data, note = self._clean_and_convert_data(data)
+            data, note = clean_temperatures(data)
             frozen_data = self._create_raw_buffer(data)
             
             self._apply_loaded_snapshot(
@@ -425,24 +443,15 @@ class SnapshotFrame(CardFrame):
 
     def _load_excel(self, filepath):
         try:
-            import pandas as pd
-        except ImportError:
-            self.context.event_bus.publish('LOG_MESSAGE', "Error: pandas and openpyxl are required to load Excel files.")
-            return
-
-        try:
-            import openpyxl
-        except ImportError:
-             self.context.event_bus.publish('LOG_MESSAGE', "Error: openpyxl is required to load .xlsx files.")
-             return
-
-        try:
-            df = pd.read_excel(filepath, header=None)
-            data, note = self._clean_and_convert_data(cells_to_array(df.values.tolist()))
+            data, note = clean_temperatures(read_xlsx(filepath))
             frozen_data = self._create_raw_buffer(data)
-            
+
             self._apply_loaded_snapshot(
                 frozen_data, f"Loaded Excel snapshot: {os.path.basename(filepath)}{note}"
+            )
+        except ImportError:
+            self.context.event_bus.publish(
+                'LOG_MESSAGE', "Error: openpyxl is required to load .xlsx files."
             )
         except Exception as e:
             self.context.event_bus.publish('LOG_MESSAGE', f"Failed to load Excel: {e}")
