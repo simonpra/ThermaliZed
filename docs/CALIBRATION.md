@@ -64,7 +64,7 @@ Applies a smooth 1D linear temperature ramp along a user-defined vector **A → 
 > - **Not a blackbody calibration**: Both modes are *mean-preserving relative corrections* — they flatten spatial non-uniformity across the sensor, not absolute temperature accuracy.
 > - **Target-dependent**: Any real temperature gradient on your reference surface (material variations, uneven heating, reflections, or emissivity differences) will be baked into the calibration as an inverse artifact.
 > - **Environment-dependent**: Large changes in ambient temperature or camera warm-up state can shift the housing gradient; if shading returns later, re-capture or temporarily uncheck **Enable Calibration**.
-> - **Non-destructive**: Snapshots (`.npz`) and recordings (`.trv`) always capture the raw uncalibrated stream, so you can toggle, adjust, or reset calibration at any time during offline review.
+> - **Non-destructive**: Snapshots (`.npz`) and recordings (`.trv`) always capture the raw uncalibrated stream, so you can toggle, adjust, or reset calibration at any time during offline review. Imported CSV/Excel files already hold final temperatures, so calibration is not applied to them.
 
 ---
 

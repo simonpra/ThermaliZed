@@ -5,7 +5,8 @@ import time
 from src.utils.functions import to_degrees_c
 
 
-def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_bus=None):
+def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_bus=None,
+                          apply_calibration=True):
     """
     Processes the raw buffer to extract, normalize, and visualize thermal data.
 
@@ -38,6 +39,9 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
                           '16bit'        → np.ndarray[uint16] original sensor data for math
                           'thermal_info' → dict of extracted thermal metadata
                A non-None ndarray return replaces `data` for downstream steps.
+
+        apply_calibration (bool): False skips only 'CALIBRATION_PIPELINE', for
+            buffers that already hold final temperatures (CSV/Excel imports).
 
     Returns:
         tuple: (heatmap_scaled, thermal_info, debug_info)
@@ -115,7 +119,7 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
         # temperature readouts. Subscribers receive:
         #   data : np.ndarray  – current 16-bit array (shape: thermal_h × thermal_w, dtype uint16)
         #   raw  : np.ndarray  – uncalibrated 16-bit sensor array (never mutated)
-        if event_bus is not None:
+        if event_bus is not None and apply_calibration:
             raw_thermal_16bit = event_bus.pipeline(
                 'CALIBRATION_PIPELINE',
                 raw_thermal_16bit,

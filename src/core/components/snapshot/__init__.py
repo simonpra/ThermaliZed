@@ -405,7 +405,9 @@ class SnapshotFrame(CardFrame):
             'width': width,
             'height': height,
             'stride': stride,
-            'timestamp': time.time()
+            'timestamp': time.time(),
+            # Already final temperatures: must not be spatially calibrated.
+            'source': 'import',
         }
 
     def _load_csv(self, filepath):

@@ -75,6 +75,9 @@ class _MiniContext:
     def get_service(self, name: str):
         return self._services.get(name)
 
+    def register_service(self, name: str, service):
+        self._services[name] = service
+
 
 @unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
 class TestSnapshotUI(unittest.TestCase):
@@ -254,10 +257,26 @@ class TestSnapshotUI(unittest.TestCase):
             self.panel._load_csv(csv_path)
 
             self.assertEqual(events, ["STOP_PLAYBACK", "SET_FROZEN"])
-            self.assertNotIn("source", self.ctx.state["frozen_frame_data"])
+            self.assertEqual(self.ctx.state["frozen_frame_data"]["source"], "import")
             self.assertIs(self.panel.last_frame_data, self.ctx.state["frozen_frame_data"])
             self.assertEqual(self._btn_state(self.panel.btn_resume), tk.NORMAL)
             self.assertEqual(self._btn_state(self.panel.btn_snap), tk.NORMAL)
+
+    def test_renderer_calibrates_snapshots_and_playback_but_not_imports(self):
+        from src.core.components.renderer import ThermalViewFrame
+
+        view = ThermalViewFrame(self.root, self.ctx)
+        imported = self.panel._create_raw_buffer(np.full((6, 8), 30.0))
+        for frame, expected in (
+            (imported, False),
+            (_make_frame(1), True),
+            (_make_frame(1, source="playback"), True),
+        ):
+            view._last_render_state = None
+            with patch("src.core.components.renderer.process_thermal_frame",
+                       return_value=(None, {}, {})) as process:
+                view.on_frame_ready(frame)
+            self.assertIs(process.call_args.kwargs["apply_calibration"], expected)
 
     def test_playback_stopped_with_and_without_live_camera(self):
         # No live camera -> clears frame and disables btn_snap

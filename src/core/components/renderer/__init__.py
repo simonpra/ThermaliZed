@@ -91,6 +91,7 @@ class ThermalViewFrame(ttk.Frame):
             frame_data['stride'],
             params_processor,
             event_bus=self.context.event_bus,
+            apply_calibration=frame_data.get('source') != 'import',
         )
         
         if heatmap is None:
