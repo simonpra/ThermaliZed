@@ -2,15 +2,13 @@
 
 ## Requirements
 
-- **macOS on Apple Silicon (M1+)**: Required for high-performance zero-copy memory buffers via CoreVideo and AVFoundation.
-- **Python 3.11+ (Native ARM64 build)**: Do not use an x86 version under Rosetta 2, or video frame extraction performance will severely degrade. Ideally Python 3.14+ for `ttk` v9+ SVG support. You can use [PyEnv](https://github.com/pyenv/pyenv#installation) to install any Python version.
-- **Tkinter 9+**: If older (Tk 8.6), SVG icons fall back to Unicode glyphs (▶ ⏸ ⏮ ⏭ ▲), but the application will still function perfectly.
-- **Xcode Command Line Tools**: Only required if a pre-compiled wheel for PyObjC is not available for your specific Python/macOS environment. It allows `pip` to build the C-extensions from source. Install via terminal: `xcode-select --install`
-- **Camera Permissions**: macOS will terminate the script unless your Terminal or IDE is granted Camera access in `System Settings > Privacy & Security > Camera`.
+- **Python 3.11 or newer**. CI tests 3.11 and 3.14 and builds with 3.14. [PyEnv](https://github.com/pyenv/pyenv#installation) can install any version.
+- **Tkinter**. With Tk 9 you get SVG icons; with Tk 8.6 some icons fall back to Unicode glyphs.
+- **macOS**: Apple silicon or Intel. Use a Python built for your processor, not an x86 one under Rosetta 2. If `pip` has to compile PyObjC, install the Xcode Command Line Tools (`xcode-select --install`). Your terminal or IDE needs camera access in **System Settings > Privacy & Security > Camera**.
+- **Windows**: the camera is read through OpenCV.
+- **Linux**: the camera is read through OpenCV (V4L2). On Debian or Ubuntu you may need `python3-tk`, `libgl1` and `libglib2.0-0`. Add your user to the `video` group (`sudo usermod -aG video $USER`, then log out and back in).
 
 ## Quick Start
-
-Ensure you have Python 3.11+ installed. The `ttk` version 9+ is required for the application's SVG compatibility, but not mandatory.
 
 1. Clone this repository.
 
@@ -34,32 +32,73 @@ Ensure you have Python 3.11+ installed. The `ttk` version 9+ is required for the
    pip install -r requirements-win.txt
    ```
 
-   **Core only (headless/other):**
+   **On Linux:**
    ```bash
    pip install -r requirements.txt
    ```
 
-3. Connect your thermal camera via USB. (optional, you can also load [raw file](thermal_pictures/tc001_snapshot.npz) )
+3. Connect your thermal camera via USB. Without one, use `--simulate` or load the [sample snapshot](../thermal_pictures/tc001_snapshot.npz).
 4. Run the application:
    ```bash
    python main.py
+   python main.py --simulate   # simulated camera, no hardware
+   python main.py --debug      # more detailed log
    ```
+
+   `--smoke-test` is for CI: it opens the app with the simulated camera for a few seconds and exits with `0` (success) or `1` (failure).
+
+The log is `logs/thermalized.log` in the user data folder. See [where your files are](../README.md#where-your-files-are).
 
 ## Running Tests
 
-Tests use the standard library `unittest` (no extra dependency):
+Tests use the standard library `unittest`. Some start the real app, so point `THERMALIZED_DATA_DIR` at a temporary folder to keep your own calibrations and settings out of them.
 
 ```bash
+THERMALIZED_DATA_DIR="$(mktemp -d)" python -m unittest discover -s tests -v
+```
+
+```powershell
+$env:THERMALIZED_DATA_DIR = Join-Path $env:TEMP thermalized-tests
 python -m unittest discover -s tests -v
+```
+
+The GUI tests need a display. On a headless Linux machine, prefix the command with `xvfb-run -a`.
+
+Lint, with the version CI uses (rules in `ruff.toml`, real errors only):
+
+```bash
+pip install ruff==0.17.8
+ruff check .
 ```
 
 | File | Covers |
 | --- | --- |
-| `tests/test_functions.py` | Temperature conversion (`to_degrees_c`, `to_raw`) |
-| `tests/test_processor.py` | Frame processing, calibration-frame detection |
-| `tests/test_recorder_engine.py` | `RecordingEngine`: file format, stride trimming, dropped / calibration frames, errors |
-| `tests/test_recorder_player.py` | `RecordingPlayer`: indexing, truncated files, pause / step / seek |
-| `tests/test_read_trv.py` | `tools/read_trv.py` validation and export |
+| `tests/test_about_and_overlays.py` | About dialog, HUD and playback overlays |
+| `tests/test_calibration.py` | Calibration model and persistence |
+| `tests/test_calibration_capture.py` | Flat-field capture |
+| `tests/test_control_device.py` | Device scan and connection state |
+| `tests/test_control_leveling.py` | Manual leveling sliders |
+| `tests/test_device_session.py` | Capture session, camera status, simulator |
+| `tests/test_functions.py` | Temperature conversion |
+| `tests/test_gradient_overlay_redraw.py` | Gradient scale redraws once per frame |
+| `tests/test_hud_image_cache.py` | HUD image references are released |
+| `tests/test_hud_metadata.py` | HUD metadata |
+| `tests/test_interactive_canvas.py` | Pinned pixels when the image size changes |
+| `tests/test_lifecycle_cleanup.py` | Shutdown and event listener cleanup |
+| `tests/test_menu_and_shortcuts.py` | File menu and keyboard shortcuts |
+| `tests/test_opencv_backend.py` | Windows / Linux camera backend (mocked) |
+| `tests/test_paths.py` | User data folder |
+| `tests/test_png_export.py` | Save as PNG |
+| `tests/test_processor.py` | Frame processing |
+| `tests/test_read_trv.py` | `tools/read_trv.py` |
+| `tests/test_recorder_engine.py` | Recording and `.trv` writing |
+| `tests/test_recorder_player.py` | Playback, pause, step and seek |
+| `tests/test_recorder_ui.py` | Recorder panel |
+| `tests/test_renderer.py` | Canvas image reuse and calibration notice |
+| `tests/test_sidebar_ui.py` | Theme, icons, sidebar, console |
+| `tests/test_snapshot_import.py` | CSV / Excel parsing |
+| `tests/test_snapshot_ui.py` | Snapshot panel and playback |
+| `tests/test_temp_overlay.py` | `temp_overlay` plugin |
 
 ## Building & CI Releases
 
@@ -83,14 +122,17 @@ Build scripts live in [`packaging/`](../packaging/) and all use `ThermaliZed.spe
   ```bash
   ./packaging/build_linux_deb.sh
   ```
-  On Linux, accessing USB thermal cameras (`/dev/video*`) may require adding your user to the `video` group (`sudo usermod -aG video $USER`, then log out and back in).
+
+The output goes to `dist/`. The builds are not signed.
 
 ### GitHub Actions CI
 
 The workflow in [`.github/workflows/build.yml`](../.github/workflows/build.yml):
 
-- Runs unit tests and builds **Windows (`x64` `.zip`)**, **macOS (`arm64` + `x64` `.dmg`)**, and **Linux (`amd64` `.deb`)** on every push to `main`, uploading all 4 packages as Workflow Artifacts (30-day retention).
-- Additionally creates a **Draft GitHub Release** (with `SHA256SUMS.txt`) when a `v*` tag is pushed or when triggered manually with `create_release=true`.
+- On pull requests and pushes to `main`: lint, then unit tests on Linux (Python 3.11 and 3.14), Windows and macOS. No packages are built.
+- On `v*` tags and manual runs: also builds **Windows (`x64` `.zip`)**, **macOS (`arm64` and `x64` `.dmg`)** and **Linux (`amd64` `.deb`)**, starts each with `--smoke-test`, and uploads them as workflow artifacts (kept 30 days).
+- On a `v*` tag, or a manual run with `create_release=true`: creates a **draft GitHub release** with the packages and `SHA256SUMS.txt`.
+- A tag must match `VERSION` (tag `v<VERSION>`), or the run fails.
 
 ## Tools
 
@@ -118,6 +160,6 @@ Note : if you use PyEnv, you need to first uninstall your local Python version, 
 
 [docs/RECORDER.md](../docs/RECORDER.md) documents the recorder, a built-in component that runs background threads (good reference for threading and cleanup patterns).
 
-[image_enhancement PLUGIN](../plugins/image_enhancement/__init__.py) as a full exemple of a data-stream-manipulation plugin.
+[image_enhancement plugin](../plugins/image_enhancement/__init__.py) is a full example of a plugin that changes the data stream.
 
 [SKILLS.md](SKILLS.md) can be used to ask AI agents to directly build your desired plugin.
