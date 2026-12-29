@@ -83,7 +83,7 @@ The `EventBus` is designed for robustness:
 Callbacks run synchronously on the **publisher's thread**. Worker threads must not publish events that touch Tkinter directly; marshal to the main thread instead:
 
 ```python
-root.after(0, context.event_bus.publish, 'LOG_MESSAGE', "message from a thread")
+context.post('LOG_MESSAGE', "message from a thread")  # delivered at the next 30 Hz tick
 ```
 
 See the threading rules in [dev/SKILLS.md](../dev/SKILLS.md).

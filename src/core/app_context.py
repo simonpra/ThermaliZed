@@ -1,4 +1,6 @@
 import importlib
+import queue
+import time
 import pkgutil
 import sys
 import os
@@ -33,6 +35,7 @@ class AppContext:
         }
         self.services = {}
         self.plugins = []
+        self._inbox = queue.SimpleQueue()
         
         self.camera = ThermalDeviceManager(simulate=simulate)
         self.register_service('camera', self.camera)
@@ -45,6 +48,7 @@ class AppContext:
         self._stopped = False
         self._update_loop_id = None
         self.update_interval = int(1000 / 30) # 30 FPS
+        self._next_tick = time.monotonic()
         self._update_loop_id = self.root.after(self.update_interval, self._update_loop)
 
         self.event_bus.publish('LOG_MESSAGE', "System Started. Plugins Loaded.")
@@ -69,6 +73,8 @@ class AppContext:
         if self._stopped:
             return
 
+        self._deliver_posted()
+
         # Check if we have a frozen frame loaded
         if 'frozen_frame_data' in self.state and self.state['frozen_frame_data'] is not None:
             frame_data = self.state['frozen_frame_data']
@@ -80,7 +86,26 @@ class AppContext:
                 self.event_bus.publish('FRAME_READY', frame_data)
 
         if not self._stopped:
-            self._update_loop_id = self.root.after(self.update_interval, self._update_loop)
+            self._update_loop_id = self.root.after(self._next_delay_ms(), self._update_loop)
+
+    def _next_delay_ms(self) -> int:
+        """Time left until the next 30 Hz tick, so that processing time does not slow the loop."""
+        interval = self.update_interval / 1000
+        now = time.monotonic()
+        self._next_tick = max(self._next_tick + interval, now)
+        return max(5, round((self._next_tick - now) * 1000))
+
+    def post(self, event_name, data=None):
+        """
+        Thread-safe publish: the event is delivered on the main thread at the next tick.
+
+        Worker threads must use this instead of ``event_bus.publish`` or ``root.after``.
+        """
+        self._inbox.put((event_name, data))
+
+    def _deliver_posted(self):
+        while not self._inbox.empty():
+            self.event_bus.publish(*self._inbox.get())
         
     def register_service(self, name, service):
         """

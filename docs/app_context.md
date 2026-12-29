@@ -69,6 +69,16 @@ latest_raw = camera.get_latest_frame()
 
 ---
 
+### `post(event_name, data=None)`
+
+Thread-safe publish. Worker threads call it instead of `event_bus.publish`; the event is delivered on the main thread at the next tick.
+
+### Camera frames
+
+The `camera` service exposes `status` (`'stopped'`, `'connecting'`, `'streaming'`, `'lost'`), `error` (why it was lost) and `add_frame_listener(callback)` / `remove_frame_listener(callback)`. A listener receives **every** captured frame, in the capture thread. `FRAME_READY` only carries the newest frame at each UI tick, so use a listener when no frame may be missed.
+
+---
+
 ## The Update Loop
 
 The `AppContext` runs a recurring loop (via `root.after`) at approximately **30 FPS**. On every tick, it performs the following sequence:

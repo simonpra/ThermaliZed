@@ -346,7 +346,7 @@ class PluginClass(SystemComponent):
 - `EventBus.publish()` and `EventBus.pipeline()` execute callbacks **synchronously** on the calling thread.
 - `TickEngine` uses `canvas.after()` — callbacks run on the main Tkinter thread ✓.
 - Do not call `canvas.*` methods from background threads or `threading.Thread` callbacks.
-- From a worker thread, marshal events to the main thread: `root.after(0, context.event_bus.publish, 'LOG_MESSAGE', msg)` (guard with `except (RuntimeError, tk.TclError)`).
+- From a worker thread, marshal events to the main thread: `context.post('LOG_MESSAGE', msg)`. Do not call `root.after` from a worker: it is a Tk call, and it stalls when the main thread is waiting in `join()`.
 - A worker may assign `context.state['frozen_frame_data']` (single atomic dict assignment, as `RecordingPlayer` does) but must never touch widgets.
 - Threads must be stopped **and joined** in `on_unload` (`stop_recording()`, `stop_playback()`).
 - `EventBus` iterates over a copy of the listener list, so a callback can safely unsubscribe during dispatch.
@@ -438,7 +438,7 @@ context.event_bus.publish("HUD_DRAW", {
 | Indexing `raw_16bit[sx, sy]` | Use `raw_16bit[sy, sx]` (row first, then column) |
 | Calling `hud.clear()` when using two independent layers | Use `hud.clear(layer=N)` to target only one layer |
 | Binding canvas mouse events without `add="+"` | Always pass `add="+"` and respect `context.state['canvas_interaction_owner']` |
-| Canvas calls from a background thread | Always use `canvas.after(0, fn)` to marshal to the main thread |
+| Canvas calls from a background thread | Use `context.post(event, data)` and draw from the event's subscriber |
 | Treating any `frozen_frame_data` as a snapshot | Check `frozen.get('source')` (`'playback'` for recordings; absent for snapshots) |
 | Processing / recording `0x8000` frames | They are sensor calibration placeholders; skip them (the recorder does) |
 | Running tests with system `python3` (missing `PIL`/`cv2`) | Use `.venv/bin/python -m unittest discover -s tests` |

@@ -66,6 +66,7 @@ class _TrackingState(dict):
 class _MiniContext:
     def __init__(self, camera=None, state=None):
         self.event_bus = EventBus()
+        self.post = self.event_bus.publish
         self.state = state if state is not None else {"params": {}}
         self._services = {}
         if camera is not None:
