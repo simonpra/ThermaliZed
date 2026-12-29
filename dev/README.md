@@ -98,6 +98,7 @@ ruff check .
 | `tests/test_sidebar_ui.py` | Theme, icons, sidebar, console |
 | `tests/test_snapshot_import.py` | CSV / Excel parsing |
 | `tests/test_snapshot_ui.py` | Snapshot panel and playback |
+| `tests/test_startup_failures.py` | Faulty plugins, startup errors, log file, `--smoke-test` |
 | `tests/test_temp_overlay.py` | `temp_overlay` plugin |
 
 ## Building & CI Releases

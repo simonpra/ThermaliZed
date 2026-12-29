@@ -232,9 +232,9 @@ HUD Engine (src/utils/hud/):
 
 <img width="600" height="312" alt="TCView" src="https://github.com/user-attachments/assets/989635c2-8228-42dc-a134-7bd352c7a5b4" />
 
-ThermaliZed is built for the Topdon TC001. It may also work with these, which are not tested:
+ThermaliZed is built for the Topdon TC001. The other cameras below may also work, but are not tested:
 
-- **Topdon**: TC001 (the target camera)
+- **Topdon**: TC001 - TESTED
 - **InfiRay**: P2 Pro
 - **InfiRay**: T2 Series (T2L, T2S Plus, T2 Pro)
 - _Other generic UVC thermal cameras utilizing the InfiRay Tiny1-C core or similar chipsets._
