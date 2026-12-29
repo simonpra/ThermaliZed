@@ -37,6 +37,8 @@
    pip install -r requirements.txt
    ```
 
+   On Linux, an environment created before 0.3.0 must first run `pip uninstall opencv-python`, because the headless package replaces it.
+
 3. Connect your thermal camera via USB. Without one, use `--simulate` or load the [sample snapshot](../thermal_pictures/tc001_snapshot.npz).
 4. Run the application:
    ```bash
@@ -79,10 +81,12 @@ ruff check .
 | `tests/test_control_device.py` | Device scan and connection state |
 | `tests/test_control_leveling.py` | Manual leveling sliders |
 | `tests/test_device_session.py` | Capture session, camera status, simulator |
+| `tests/test_file_drop.py` | Files dropped on the image |
 | `tests/test_functions.py` | Temperature conversion |
 | `tests/test_gradient_overlay_redraw.py` | Gradient scale redraws once per frame |
 | `tests/test_hud_image_cache.py` | HUD image references are released |
 | `tests/test_hud_metadata.py` | HUD metadata |
+| `tests/test_image_enhancement.py` | Reset button |
 | `tests/test_interactive_canvas.py` | Pinned pixels when the image size changes |
 | `tests/test_lifecycle_cleanup.py` | Shutdown and event listener cleanup |
 | `tests/test_menu_and_shortcuts.py` | File menu and keyboard shortcuts |
@@ -100,6 +104,7 @@ ruff check .
 | `tests/test_snapshot_ui.py` | Snapshot panel and playback |
 | `tests/test_startup_failures.py` | Faulty plugins, startup errors, log file, `--smoke-test` |
 | `tests/test_temp_overlay.py` | `temp_overlay` plugin |
+| `tests/test_user_plugins.py` | Plugins in the user data folder |
 
 ## Building & CI Releases
 
