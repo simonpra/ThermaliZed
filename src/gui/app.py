@@ -11,7 +11,7 @@ from src.core.app_context import AppContext
 class ThermalApp(tk.Tk):
     """Main window for the Tkinter TC001 Thermal Camera application."""
     
-    def __init__(self):
+    def __init__(self, simulate: bool = False):
         super().__init__()
         
         self._app_icons = []
@@ -30,7 +30,7 @@ class ThermalApp(tk.Tk):
         self._build_dynamic_zones()
         
         # Initialize context (loads plugins and binds them to zones automatically if they request it)
-        self.context = AppContext(self)
+        self.context = AppContext(self, simulate=simulate)
         self._mount_plugins()
         
         # Setup application menu

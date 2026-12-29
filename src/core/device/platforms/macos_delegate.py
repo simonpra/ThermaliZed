@@ -22,16 +22,14 @@ class FrameDelegate(NSObject):
     """
     AVFoundation delegate that receives raw video buffers on a separate thread.
     
-    It copies the raw buffer and its metadata (dimensions, stride) into a
-    shared dictionary protected by a lock for synchronization with the main thread.
+    It copies the raw buffer and passes it, with its dimensions and stride, to a
+    callback ``on_frame(frame, width, height, stride)``.
     """
-    # Custom initializer to inject the lock and shared data reference
-    @objc.signature(b'@@:@@')
-    def initWithLock_Data_(self, lock, shared_data):
+    @objc.signature(b'@@:@')
+    def initWithCallback_(self, on_frame):
         self = objc.super(FrameDelegate, self).init()
         if self is None: return None
-        self.lock = lock
-        self.shared_data = shared_data
+        self.on_frame = on_frame
         self.frame_count_delegate = 0
         print("[Delegate] FrameDelegate initialized.")
         return self
@@ -103,13 +101,7 @@ class FrameDelegate(NSObject):
 
                 # Update shared data if the copy was successful
                 if frame_to_pass is not None and frame_to_pass.size == buffer_size:
-                    with self.lock:
-                        self.shared_data['latest_frame'] = frame_to_pass # Provide the flat uint8 numpy copy
-                        self.shared_data['width'] = width       # e.g.: 256
-                        self.shared_data['height'] = height     # e.g.: 384
-                        self.shared_data['stride'] = bytesPerRow # e.g.: 512
-                        self.shared_data['is_planar'] = is_planar # e.g.: False
-                        self.shared_data['timestamp'] = time.time() # Add a timestamp
+                    self.on_frame(frame_to_pass, width, height, bytesPerRow)
                 elif frame_to_pass is not None:
                     print(f"[Delegate] WARNING: Copied buffer size ({frame_to_pass.size}) != expected size ({buffer_size})")
 

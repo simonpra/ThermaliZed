@@ -9,7 +9,7 @@ import threading
 import time
 import numpy as np
 
-from src.core.device.base import BaseDeviceBackend
+from src.core.device.base import BaseDeviceBackend, CaptureError
 
 TC001_WIDTH = 256
 TC001_HEIGHT = 384
@@ -115,28 +115,10 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
     """
 
     def __init__(self):
-        self.frame_lock = threading.Lock()
-        self.shared_frame_data = {
-            'latest_frame': None,
-            'width': 0,
-            'height': 0,
-            'stride': 0,
-            'is_planar': False,
-            'timestamp': 0.0,
-        }
-        self.capture_thread = None
-        self.session_active = False
+        super().__init__()
         self.devices: list[str] = []
         self.device_indices: list[int] = []
         self._discovered: list[dict] = []
-
-    def _clear_frame(self):
-        with self.frame_lock:
-            self.shared_frame_data['latest_frame'] = None
-            self.shared_frame_data['width'] = 0
-            self.shared_frame_data['height'] = 0
-            self.shared_frame_data['stride'] = 0
-            self.shared_frame_data['timestamp'] = 0.0
 
     def get_device_names(self) -> list[str]:
         self.devices, self.device_indices, self._discovered = [], [], []
@@ -179,21 +161,6 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
 
         return self.devices
 
-    def start(self, device_index: int):
-        if self.session_active:
-            return
-        self._clear_frame()
-        self.session_active = True
-        self.capture_thread = threading.Thread(target=self._capture_loop, args=(device_index,), daemon=True)
-        self.capture_thread.start()
-
-    def stop(self):
-        self.session_active = False
-        if self.capture_thread:
-            self.capture_thread.join(timeout=2.0)
-            self.capture_thread = None
-        self._clear_frame()
-
     def _resolve_target(self, device_index: int) -> tuple[int, int, str]:
         if 0 <= device_index < len(self._discovered):
             entry = self._discovered[device_index]
@@ -201,27 +168,24 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
         real_index = self.device_indices[device_index] if 0 <= device_index < len(self.device_indices) else device_index
         return real_index, _get_preferred_backends()[0], _get_preferred_fourccs()[0]
 
-    def _capture_loop(self, device_index: int):
+    def _capture_loop(self, device_index: int, stop_event: threading.Event) -> None:
         real_index, backend, fourcc = self._resolve_target(device_index)
         cap = cv2.VideoCapture(real_index, backend)
         consecutive_failures = 0
         warned_invalid = False
         try:
             if not cap.isOpened():
-                print(f'[OpenCVBackend] Failed to open device #{real_index} (backend={backend})')
-                return
+                raise CaptureError(f'Cannot open camera #{real_index}: unplugged, in use, or access refused')
             actual_w, actual_h = _configure_tc001_capture(cap, fourcc)
             if not is_tc001_resolution(actual_w, actual_h):
-                print(f'[OpenCVBackend] Unexpected resolution {actual_w}x{actual_h} on device #{real_index}')
-                return
+                raise CaptureError(f'Unexpected resolution {actual_w}x{actual_h} on camera #{real_index}')
 
-            while self.session_active and cap.isOpened():
+            while not stop_event.is_set():
                 ret, frame = cap.read()
                 if not ret:
                     consecutive_failures += 1
-                    if consecutive_failures >= MAX_CONSECUTIVE_READ_FAILURES:
-                        print(f'[OpenCVBackend] Stopping after {consecutive_failures} read failures on #{real_index}')
-                        break
+                    if consecutive_failures >= MAX_CONSECUTIVE_READ_FAILURES or not cap.isOpened():
+                        raise CaptureError('The camera stopped responding (unplugged?)')
                     time.sleep(0.01)
                     continue
 
@@ -234,24 +198,6 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
                     continue
 
                 raw_flat, stride = extracted
-                with self.frame_lock:
-                    self.shared_frame_data['latest_frame'] = raw_flat
-                    self.shared_frame_data['width'] = actual_w
-                    self.shared_frame_data['height'] = actual_h
-                    self.shared_frame_data['stride'] = stride
-                    self.shared_frame_data['timestamp'] = time.time()
+                self._publish_frame(stop_event, raw_flat, actual_w, actual_h, stride)
         finally:
             cap.release()
-            self.session_active = False
-
-    def get_latest_frame(self) -> dict | None:
-        with self.frame_lock:
-            if self.shared_frame_data['latest_frame'] is None:
-                return None
-            return {
-                'frame': self.shared_frame_data['latest_frame'],
-                'width': self.shared_frame_data['width'],
-                'height': self.shared_frame_data['height'],
-                'stride': self.shared_frame_data['stride'],
-                'timestamp': self.shared_frame_data['timestamp'],
-            }

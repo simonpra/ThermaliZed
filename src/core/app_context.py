@@ -16,12 +16,13 @@ class AppContext:
     state. It holds references to registered services, globally shared parameters,
     discovered plugins, and the central EventBus for decoupled communication.
     """
-    def __init__(self, root_window):
+    def __init__(self, root_window, simulate: bool = False):
         """
         Initialize the application context.
         
         Args:
             root_window: The main Tkinter root window instance.
+            simulate: Use the simulated camera instead of a real one.
         """
         self.root = root_window
         self.event_bus = EventBus()
@@ -33,7 +34,7 @@ class AppContext:
         self.services = {}
         self.plugins = []
         
-        self.camera = ThermalDeviceManager()
+        self.camera = ThermalDeviceManager(simulate=simulate)
         self.register_service('camera', self.camera)
         
         # Load components immediately so they can subscribe to events
