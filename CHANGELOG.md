@@ -14,6 +14,7 @@ All notable changes to the Thermal Viewer application will be documented in this
 - **Temperature overlay** can be hidden with a checkbox.
 - **Log file** `logs/thermalized.log` in the user data folder, and an error dialog if the app cannot start.
 - **MIT license**, included in the packages.
+- **Reset to Defaults** button for image enhancement.
 
 ### Changed
 
