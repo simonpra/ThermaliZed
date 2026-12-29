@@ -21,6 +21,7 @@ from src.gui.app import ThermalApp
 from src.gui.theme import apply_theme
 from src.utils.constants import DEFAULT_PARAMS
 from src.utils.hud import LAYER_INTERACTION
+from tests._isolation import use_temp_data_dir
 
 
 def _has_tk_display() -> bool:
@@ -261,7 +262,8 @@ class TestPluginLifecycleCleanup(unittest.TestCase):
         self.assertEqual(_total_listeners(context.event_bus), 0)
 
     def test_thermal_app_closing_stops_context_and_clears_all_listeners(self):
-        app = ThermalApp()
+        use_temp_data_dir(self)
+        app = ThermalApp(simulate=True)
         closed = False
         try:
             app.withdraw()

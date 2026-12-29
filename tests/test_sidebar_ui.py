@@ -9,6 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from tests._isolation import use_temp_data_dir
 from src.gui.components import (
     Button,
     CardFrame,
@@ -562,6 +563,9 @@ class TestAccordionCards(unittest.TestCase):
 
 @unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
 class TestThermalAppSmoke(unittest.TestCase):
+    def setUp(self):
+        use_temp_data_dir(self)
+
     def test_app_mounts_sidebar_and_console_cleanly(self):
         from src.gui.app import ThermalApp
 
