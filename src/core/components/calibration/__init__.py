@@ -90,7 +90,7 @@ class PluginClass(SystemComponent):
                 on_live_sample_changed=self._on_live_sample_changed,
                 on_request_flat_field_capture=self._request_flat_field_capture,
                 on_cancel_flat_field_capture=self._cancel_flat_field_capture,
-                get_latest_uncalibrated=lambda: self._latest_uncalibrated,
+                get_latest_uncalibrated=self._get_latest_uncalibrated,
             )
             return self.ui
         return None
@@ -170,6 +170,17 @@ class PluginClass(SystemComponent):
             and self.context.state.get("frozen_frame_data") is not None
         )
 
+    def _get_latest_uncalibrated(self) -> Optional[np.ndarray]:
+        """The displayed sensor frame, or ``None``.
+
+        Imported CSV/Excel files skip the calibration pipeline, so the cached frame would
+        be the one shown before the import.
+        """
+        frozen = self.context.state.get("frozen_frame_data")
+        if isinstance(frozen, dict) and frozen.get("source") == "import":
+            return None
+        return self._latest_uncalibrated
+
     def _has_live_frame(self) -> bool:
         if not self.context.state.get("camera_connected", False):
             return False
@@ -181,12 +192,13 @@ class PluginClass(SystemComponent):
             return
         if self._is_frozen():
             self._cancel_flat_field_capture()
-            if self._latest_uncalibrated is None:
+            uncalibrated = self._get_latest_uncalibrated()
+            if uncalibrated is None:
                 self.context.event_bus.publish(
-                    "LOG_MESSAGE", "Calibration: No frame available to capture."
+                    "LOG_MESSAGE", "Calibration: No sensor frame available to capture."
                 )
                 return
-            self._finalize_flat_field([self._latest_uncalibrated.copy()])
+            self._finalize_flat_field([uncalibrated.copy()])
             return
 
         if not self._has_live_frame():

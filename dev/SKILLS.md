@@ -439,7 +439,7 @@ context.event_bus.publish("HUD_DRAW", {
 | Calling `hud.clear()` when using two independent layers | Use `hud.clear(layer=N)` to target only one layer |
 | Binding canvas mouse events without `add="+"` | Always pass `add="+"` and respect `context.state['canvas_interaction_owner']` |
 | Canvas calls from a background thread | Use `context.post(event, data)` and draw from the event's subscriber |
-| Treating any `frozen_frame_data` as a snapshot | Check `frozen.get('source')` (`'playback'` for recordings; absent for snapshots) |
+| Treating any `frozen_frame_data` as a snapshot | Check `frozen.get('source')` (`'playback'` for recordings, `'import'` for CSV/Excel files, absent for `.npz` snapshots) |
 | Processing / recording `0x8000` frames | They are sensor calibration placeholders; skip them (the recorder does) |
 | Running tests with system `python3` (missing `PIL`/`cv2`) | Use `.venv/bin/python -m unittest discover -s tests` |
 

@@ -315,7 +315,7 @@ class CalibrationFrame(BaseControlFrame):
         uncal = self._get_latest_uncalibrated()
         if uncal is None:
             self.context.event_bus.publish(
-                "LOG_MESSAGE", "Calibration: No frame available for Auto-Fit Plane."
+                "LOG_MESSAGE", "Calibration: No sensor frame available for Auto-Fit Plane."
             )
             return
         pa, pb, delta_c = fit_plane_to_frame(uncal)

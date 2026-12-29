@@ -68,6 +68,17 @@ class FlatFieldCaptureTests(unittest.TestCase):
         self.assertEqual(self.plugin._ff_capture_buffer, [])
         self.assertEqual(self.context.root.timers, {})
 
+    def test_imported_file_is_never_calibrated_from_the_previous_live_frame(self):
+        self._feed()
+        self.context.state["frozen_frame_data"] = {"source": "import"}
+        self._start()
+        self._assert_idle()
+        self.assertIn("No sensor frame", self.logs[-1])
+        self.ui._on_auto_fit_plane()
+        self.assertIn("No sensor frame", self.logs[-1])
+        self.assertFalse(self.plugin.profile.enabled)
+        self.assertIsNone(self.plugin.profile.flat_field_half_span_c())
+
     def test_refused_without_camera(self):
         self.context.state["camera_connected"] = False
         self._start()
