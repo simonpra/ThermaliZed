@@ -1,4 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
+import importlib.util
+import pkgutil
 import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
@@ -19,8 +21,26 @@ hiddenimports = [
     'openpyxl',
 ]
 hiddenimports += collect_submodules('src.core.components')
-hiddenimports += collect_submodules('src.utils.hud')
+hiddenimports += collect_submodules('src.utils')
 hiddenimports += collect_submodules('src.gui')
+
+
+def stdlib_modules():
+    """The standard library: plugins added by the user may import any of it."""
+    skipped = {'antigravity', 'ensurepip', 'idlelib', 'lib2to3', 'pydoc_data', 'test', 'this',
+               'turtledemo', 'venv'}
+    for name in sorted(sys.stdlib_module_names - skipped):
+        spec = None if name.startswith('_') else importlib.util.find_spec(name)
+        if spec is None:  # private, or for another system
+            continue
+        yield name
+        for path in spec.submodule_search_locations or ():
+            for module in pkgutil.iter_modules([path], name + '.'):
+                if not module.name.rpartition('.')[2].startswith(('_', 'test')):
+                    yield module.name
+
+
+hiddenimports += stdlib_modules()
 
 if sys.platform == 'darwin':
     hiddenimports += [

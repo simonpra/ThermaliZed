@@ -11,6 +11,7 @@ import tkinter as tk
 from src.core.events import EventBus
 from src.core.device_manager import ThermalDeviceManager
 from src.utils.constants import DEFAULT_PARAMS
+from src.utils.paths import get_user_plugins_dir
 
 logger = logging.getLogger(__name__)
 
@@ -194,19 +195,49 @@ class AppContext:
         try:
             import plugins
             self._load_from_package(plugins)
+            self._load_user_plugins(plugins)
         except ImportError:
             logger.exception("Could not load the external plugins folder")
 
-    def _load_from_package(self, package):
+    def _load_user_plugins(self, package):
+        """
+        Load the plugins that the user put in their data folder. They are imported as
+        `plugins.<name>`, like the shipped ones, which win when a name is used twice.
+        """
+        folder = get_user_plugins_dir()
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError as e:
+            logger.warning("No user plugins folder: %s", e)
+            return
+        shipped = os.path.dirname(package.__file__)
+        if os.path.realpath(folder) == os.path.realpath(shipped):
+            return  # portable mode in a source checkout: same folder
+
+        if folder not in package.__path__:
+            package.__path__.append(folder)
+        names = {module.name for module in pkgutil.iter_modules([shipped])}
+        self._load_from_package(package, search_path=[folder], reserved=names)
+
+    def _load_from_package(self, package, search_path=None, reserved=()):
         """
         Internal reflection logic to iterate through a module package and instantiate
         any `PluginClass` object found within child modules.
         
         Args:
             package: The imported Python package module to search through.
+            search_path: Folders to look in, if not all those of the package.
+            reserved: Names that are already taken.
         """
-        for _, module_name, is_pkg in pkgutil.iter_modules(package.__path__):
+        for _, module_name, is_pkg in pkgutil.iter_modules(search_path or package.__path__):
             if is_pkg:
+                if module_name in reserved:
+                    self.event_bus.publish(
+                        'LOG_MESSAGE',
+                        f"Your plugin '{module_name}' was ignored: a plugin with this name "
+                        "ships with the app. Rename its folder.",
+                    )
+                    continue
                 full_module_name = f"{package.__name__}.{module_name}"
                 try:
                     module = importlib.import_module(full_module_name)

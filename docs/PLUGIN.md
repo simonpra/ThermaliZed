@@ -12,7 +12,22 @@ The application interface is divided into three distinct zones, each serving a s
 
 ## Core Concepts
 
-All plugins reside in the `plugins/` directory and are dynamically discovered by the application on startup.
+Plugins are discovered on startup in two places:
+
+- **Shipped plugins**: the `plugins/` folder of the source code, included in the packaged app.
+- **Your plugins**: the `plugins` folder inside the user data folder. The app creates it on first launch, and it works the same from source and in the packaged app:
+  - **macOS**: `~/Library/Application Support/ThermaliZed/plugins`
+  - **Windows**: `%APPDATA%\ThermaliZed\plugins`
+  - **Linux**: `~/.config/thermalized/plugins`
+
+To install a plugin, copy its folder there and restart the app. Notes:
+
+- If your folder has the same name as a shipped plugin, the shipped one is used and a message appears in the console. Rename yours.
+- Use relative imports between the files of a plugin (`from .helper import x`).
+- The packaged app has the Python standard library, `numpy`, `cv2`, `PIL`, `openpyxl` and ThermaliZed's own `src` modules. Other packages are not available: run from source if you need them.
+
+> [!WARNING]
+> A plugin is ordinary Python code with full access to your files and account. Only install plugins you trust.
 
 To be recognized, each plugin folder must contain an `__init__.py` file that defines a class named exactly **`PluginClass`**, inheriting from `SystemComponent` (`src.core.plugin_base`).
 

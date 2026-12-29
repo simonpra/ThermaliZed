@@ -94,6 +94,7 @@ Calibration profiles and the log are in the user data folder:
 | Linux | `$XDG_CONFIG_HOME/thermalized`, or `~/.config/thermalized` |
 
 - The log file is `logs/thermalized.log` in that folder.
+- Put your own plugins in the `plugins` folder there and restart the app. See the [plugin guide](docs/PLUGIN.md). Only install plugins you trust.
 - Set `THERMALIZED_DATA_DIR` to use another folder.
 - Set `THERMALIZED_PORTABLE=1` to keep the data next to the executable (or in the source checkout).
 
@@ -131,7 +132,7 @@ Reports from real hardware are welcome in the [issues](https://github.com/simonp
 - No global temperature offset and no button to trigger the camera shutter.
 - The builds are not signed or notarized.
 - Window size and display settings are not saved between sessions. Calibration profiles are.
-- Packaged apps only load the plugins that ship with them. To add your own, run from source.
+- Plugins in the packaged app cannot use extra Python packages. Run from source for that.
 - The plugin API may change between pre-release versions.
 - `.xls` files are not supported. Save them as `.xlsx` or `.csv`.
 
