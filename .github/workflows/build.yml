@@ -4,6 +4,8 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
     inputs:
       create_release:
@@ -11,6 +13,9 @@ on:
         required: false
         default: false
         type: boolean
+
+permissions:
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -20,9 +25,52 @@ env:
   PYTHON_VERSION: '3.14'
 
 jobs:
-  test:
-    name: Unit Tests
+  checks:
+    name: Version Tag & Lint
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check that the tag matches VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          EXPECTED="v$(tr -d '[:space:]' < VERSION)"
+          if [[ "${GITHUB_REF_NAME}" != "${EXPECTED}" ]]; then
+            echo "::error::Tag '${GITHUB_REF_NAME}' does not match VERSION (expected '${EXPECTED}')"
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Lint (real errors only, see ruff.toml)
+        run: |
+          python -m pip install ruff==0.17.8
+          ruff check .
+
+  test:
+    name: Unit Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.14'
+            requirements: requirements.txt
+          - os: ubuntu-latest
+            python: '3.11'
+            requirements: requirements.txt
+          - os: windows-latest
+            python: '3.14'
+            requirements: requirements-win.txt
+          - os: macos-latest
+            python: '3.14'
+            requirements: requirements-mac.txt
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,22 +78,34 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements.txt
+            ${{ matrix.requirements }}
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r ${{ matrix.requirements }}
 
       - name: Install Tk and Xvfb for GUI tests
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y python3-tk tk tcl xvfb
 
-      - name: Run unit tests
+      - name: Run unit tests (Linux, virtual display)
+        if: runner.os == 'Linux'
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
         run: xvfb-run -a python -m unittest discover -s tests -v
+
+      - name: Run unit tests
+        if: runner.os != 'Linux'
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
+        run: python -m unittest discover -s tests -v
 
   build-windows:
     name: Build Windows (x64 .zip)
