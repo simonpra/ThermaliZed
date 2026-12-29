@@ -3,6 +3,10 @@ import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
+# Plain `pyinstaller` leaves the project out of sys.path: collect_submodules() would
+# then find nothing, and the app would start without any plugin.
+sys.path.insert(0, SPECPATH)
+
 APP_VERSION = Path('VERSION').read_text(encoding='utf-8').strip()
 
 hiddenimports = [
@@ -30,7 +34,6 @@ else:
         'src.core.device.base',
         'src.core.device.platforms.opencv_backend',
     ]
-
 
 
 def tree_datas(root):
