@@ -7,12 +7,14 @@ cd "${REPO_ROOT}"
 
 # ─── Version & Package Metadata ───────────────────────────────────────────────
 VERSION="$(tr -d '[:space:]' < VERSION)"
-# Debian sorts '0.2.1~alpha' before '0.2.1' so stable releases upgrade cleanly
+# Debian sorts '0.2.1~alpha' before '0.2.1' so stable releases upgrade cleanly.
+# '~' belongs only in the control Version field: GitHub renames it to '.' in
+# release asset names, which would no longer match SHA256SUMS.txt.
 DEB_VERSION="${VERSION//-/\~}"
 PKG_NAME="thermalized"
 APP_NAME="ThermaliZed"
 ARCH="amd64"
-DEB_NAME="${PKG_NAME}_${DEB_VERSION}_${ARCH}.deb"
+DEB_NAME="${PKG_NAME}_${VERSION}_${ARCH}.deb"
 DEB_PATH="dist/${DEB_NAME}"
 STAGING="build/deb_staging"
 
