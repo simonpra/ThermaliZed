@@ -294,6 +294,7 @@ class PluginClass(SystemComponent):
             return
 
         self._raw_16bit = raw_16bit
+        self._drop_out_of_range(canvas, raw_16bit.shape)
 
         # Init HUDEngine for selection (Layer B)
         if self._hud is None or self._hud.canvas is not canvas:
@@ -320,6 +321,18 @@ class PluginClass(SystemComponent):
                 canvas.tag_raise(self._hover_item_id)
             except tk.TclError:
                 self._hover_item_id = None
+
+    def _drop_out_of_range(self, canvas: tk.Canvas, shape: tuple) -> None:
+        """Forget pinned/hovered pixels outside a new, smaller sensor image."""
+        height, width = shape[:2]
+        self._selected = tuple(
+            (sx, sy) for sx, sy in self._selected if sx < width and sy < height
+        )
+        if self._hovered is not None:
+            sx, sy = self._hovered
+            if sx >= width or sy >= height:
+                self._hovered = None
+                self._redraw_hover(canvas)
 
     # ------------------------------------------------------------------
     # Selection drawing  (Layer B)
