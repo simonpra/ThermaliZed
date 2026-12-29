@@ -17,3 +17,5 @@ dist/
 .python-version
 _WWW/
 TO-DOs.md
+# Profiles of one physical camera (portable mode writes them here)
+/calibrations/
