@@ -90,6 +90,10 @@ class ConsoleFrame(tk.Frame):
         self.text_area.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         
+        # The console is mounted last: show what was logged before it existed
+        for message in getattr(context, 'log_history', ()):
+            self._on_log(message)
+
     def _adjust_paned_sash(self):
         """Resize ancestor ttk.PanedWindow so expanded/collapsed console shows cleanly."""
         paned = None

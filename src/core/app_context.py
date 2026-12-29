@@ -1,4 +1,6 @@
+import collections
 import importlib
+import logging
 import queue
 import time
 import pkgutil
@@ -9,6 +11,8 @@ import tkinter as tk
 from src.core.events import EventBus
 from src.core.device_manager import ThermalDeviceManager
 from src.utils.constants import DEFAULT_PARAMS
+
+logger = logging.getLogger(__name__)
 
 class AppContext:
     """
@@ -35,7 +39,12 @@ class AppContext:
         }
         self.services = {}
         self.plugins = []
+        self.failed_plugins = []  # names of the plugins that raised while starting
         self._inbox = queue.SimpleQueue()
+
+        # Kept so that the console, mounted last, can show the startup messages
+        self.log_history = collections.deque(maxlen=200)
+        self.event_bus.subscribe('LOG_MESSAGE', self._keep_log_message)
         
         self.camera = ThermalDeviceManager(simulate=simulate)
         self.register_service('camera', self.camera)
@@ -103,6 +112,33 @@ class AppContext:
         """
         self._inbox.put((event_name, data))
 
+    def _keep_log_message(self, message):
+        self.log_history.append(str(message))
+        logger.info("%s", message)
+
+    def report_plugin_failure(self, name, stage):
+        """Record a plugin that raised while starting. Call it from an ``except`` block."""
+        logger.exception("Plugin '%s' failed (%s)", name, stage)
+        self.failed_plugins.append(name)
+        self.event_bus.publish(
+            'LOG_MESSAGE', f"Plugin '{name}' could not start. See the log file for details."
+        )
+
+    def unload_plugin(self, plugin):
+        """Call ``on_unload`` and forget the plugin, whatever state it is in."""
+        try:
+            plugin.on_unload(self)
+        except Exception:
+            logger.exception("Error while unloading %r", plugin)
+        if plugin in self.plugins:
+            self.plugins.remove(plugin)
+
+    def unload_plugins(self):
+        """Unload every plugin at shutdown."""
+        for plugin in list(self.plugins):
+            self.unload_plugin(plugin)
+        self.event_bus.unsubscribe('LOG_MESSAGE', self._keep_log_message)
+
     def _deliver_posted(self):
         while not self._inbox.empty():
             self.event_bus.publish(*self._inbox.get())
@@ -158,8 +194,8 @@ class AppContext:
         try:
             import plugins
             self._load_from_package(plugins)
-        except ImportError as e:
-            print(f"Failed to load external plugins directory: {e}")
+        except ImportError:
+            logger.exception("Could not load the external plugins folder")
 
     def _load_from_package(self, package):
         """
@@ -178,19 +214,16 @@ class AppContext:
                     if hasattr(module, 'PluginClass'):
                         # Allow plugins to be disabled with a class attribute
                         if not getattr(module.PluginClass, 'enabled', True):
-                            print(f"Skipped Plugin: {module_name}")
+                            logger.info("Skipped plugin: %s", module_name)
                             continue
 
                         plugin_instance = module.PluginClass()
                         try:
                             plugin_instance.on_load(self)
                             self.plugins.append(plugin_instance)
-                            print(f"Loaded Plugin: {module_name}")
-                        except Exception as e:
-                            print(f"Failed to load plugin {module_name} during on_load: {e}")
-                            try:
-                                plugin_instance.on_unload(self)
-                            except Exception as unload_e:
-                                print(f"Error during cleanup of plugin {module_name}: {unload_e}")
-                except Exception as e:
-                    print(f"Failed to import plugin {module_name}: {e}")
+                            logger.info("Loaded plugin: %s", module_name)
+                        except Exception:
+                            self.report_plugin_failure(module_name, 'on_load')
+                            self.unload_plugin(plugin_instance)
+                except Exception:
+                    self.report_plugin_failure(module_name, 'import')
