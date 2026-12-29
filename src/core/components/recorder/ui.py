@@ -148,9 +148,11 @@ class RecorderFrame(CardFrame):
             elapsed = time.time() - engine.start_time
             mb_written = engine.bytes_written / (1024 * 1024)
             self._set_dot_color(SIDEBAR_PALETTE["DANGER"])
-            self.lbl_stats.config(
-                text=f"{int(elapsed)}s | {engine.frames_written} frames | {mb_written:.1f} MB"
-            )
+            text = f"{int(elapsed)}s | {engine.frames_written} frames | {mb_written:.1f} MB"
+            dropped = getattr(engine, 'dropped_frames', 0)
+            if dropped:
+                text += f" | {dropped} dropped"
+            self.lbl_stats.config(text=text)
             return
 
         if self._btn_is_recording:

@@ -42,6 +42,8 @@ class RecordingEngine(threading.Thread):
         self.error = None
         self.start_time = 0.0
 
+        self._last_timestamp = None
+
         self._expected_stride = self.width * 2
         self._expected_size = self.height * self._expected_stride
 
@@ -99,20 +101,22 @@ class RecordingEngine(threading.Thread):
         """
         Adds a frame to the recording queue.
         frame_data_dict should contain 'frame' (the packed raw buffer) and optionally
-        'timestamp' and 'stride'.
+        'timestamp' and 'stride'. Called from the capture thread, one caller at a time.
         """
         with self._lock:
             if not self.is_recording or self._stop_event.is_set():
                 return
 
+        timestamp = float(frame_data_dict.get('timestamp', time.time()))
+        if timestamp == self._last_timestamp:
+            return  # same camera frame delivered twice
+        self._last_timestamp = timestamp
+
         buf = self._normalize_frame(frame_data_dict)
         if buf is None:
             return
 
-        payload = {
-            'frame': buf,
-            'timestamp': float(frame_data_dict.get('timestamp', time.time())),
-        }
+        payload = {'frame': buf, 'timestamp': timestamp}
 
         with self._lock:
             if not self.is_recording or self._stop_event.is_set():

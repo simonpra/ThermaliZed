@@ -21,7 +21,7 @@ class PluginClass(SystemComponent):
         self.player = None
         self.overlay = None
 
-        self.context.event_bus.subscribe('FRAME_READY', self._on_frame_ready)
+        self.context.event_bus.subscribe('RECORDING_ERROR', self._on_recording_error)
         self.context.event_bus.subscribe('STOP_PLAYBACK_REQUEST', self._on_stop_playback_request)
         self.context.event_bus.subscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
         self.context.event_bus.subscribe('LOAD_RECORDING_REQUEST', self._on_load_recording_request)
@@ -36,19 +36,14 @@ class PluginClass(SystemComponent):
         return None
 
     def on_unload(self, context):
-        self.context.event_bus.unsubscribe('FRAME_READY', self._on_frame_ready)
+        self.context.event_bus.unsubscribe('RECORDING_ERROR', self._on_recording_error)
         self.context.event_bus.unsubscribe('STOP_PLAYBACK_REQUEST', self._on_stop_playback_request)
         self.context.event_bus.unsubscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
         self.context.event_bus.unsubscribe('LOAD_RECORDING_REQUEST', self._on_load_recording_request)
         self.context.event_bus.unsubscribe('TOGGLE_RECORDING_REQUEST', self._on_toggle_recording_request)
         self.context.event_bus.unsubscribe('TOGGLE_PLAYBACK_PAUSE_REQUEST', self._on_toggle_playback_pause_request)
 
-        if self.engine:
-            was_recording = self.engine.is_recording
-            self.engine.stop_recording()
-            self.engine = None
-            if was_recording:
-                self.context.event_bus.publish('RECORDING_STATE_CHANGED', False)
+        self._finish_recording()
 
         if self.player:
             self.player.stop_playback()
@@ -70,15 +65,23 @@ class PluginClass(SystemComponent):
         if isinstance(frozen, dict) and frozen.get('source') == 'playback':
             self.context.state['frozen_frame_data'] = None
 
-    def _log_threadsafe(self, message):
-        root = getattr(self.context, 'root', None)
-        if root is not None:
-            try:
-                root.after(0, self.context.event_bus.publish, 'LOG_MESSAGE', message)
-            except (RuntimeError, tk.TclError):
-                pass
+    def _finish_recording(self, saved="Recording saved", failed="Recording failed"):
+        """Stop the engine, write what is queued, and tell the user and the menu."""
+        engine, self.engine = self.engine, None
+        if engine is None:
+            return
+        camera = self.context.get_service('camera')
+        if hasattr(camera, 'remove_frame_listener'):
+            camera.remove_frame_listener(self._on_camera_frame)
+        engine.stop_recording()
+        self.context.event_bus.publish('RECORDING_STATE_CHANGED', False)
+        if engine.error is not None:
+            message = f"{failed}: {engine.error}"
         else:
-            self.context.event_bus.publish('LOG_MESSAGE', message)
+            message = f"{saved}: {os.path.basename(engine.filepath)} ({engine.frames_written} frames"
+            dropped = getattr(engine, 'dropped_frames', 0)
+            message += f", {dropped} dropped)" if dropped else ")"
+        self.context.event_bus.publish('LOG_MESSAGE', message)
 
     def _get_recording_fps(self):
         infos = self.context.state.get('infos', {})
@@ -87,12 +90,16 @@ class PluginClass(SystemComponent):
             return float(fps)
         return 25.0 if sys.platform == 'darwin' else 30.0
 
-    def _on_frame_ready(self, frame_data):
-        if self.context.state.get('frozen_frame_data') is not None:
-            return
+    def _on_camera_frame(self, frame_data):
+        """Record every camera frame. Runs in the capture thread, so no Tk and no publish here."""
+        engine = self.engine
+        if engine is not None and self.context.state.get('frozen_frame_data') is None:
+            engine.enqueue_frame(frame_data)
 
-        if self.engine and self.engine.is_recording:
-            self.engine.enqueue_frame(frame_data)
+    def _on_recording_error(self, _error=None):
+        """The writer thread failed (posted to the main thread)."""
+        if self.engine is not None and self.engine.error is not None:
+            self._finish_recording()
 
     def _on_stop_playback_request(self, _data=None):
         frozen = self.context.state.get('frozen_frame_data')
@@ -114,53 +121,20 @@ class PluginClass(SystemComponent):
                 self.overlay._update_button_states()
 
     def _on_camera_state_changed(self, connected):
-        if not connected and self.engine and self.engine.is_recording:
-            engine = self.engine
-            engine.stop_recording()
-            self.engine = None
-            self.context.event_bus.publish('RECORDING_STATE_CHANGED', False)
-            if engine.error is not None:
-                self.context.event_bus.publish(
-                    'LOG_MESSAGE',
-                    f"Recording stopped (camera disconnected) with error: {engine.error}",
-                )
-            else:
-                self.context.event_bus.publish(
-                    'LOG_MESSAGE',
-                    f"Recording saved (camera disconnected): "
-                    f"{os.path.basename(engine.filepath)} ({engine.frames_written} frames)",
-                )
+        if not connected:
+            self._finish_recording(
+                saved="Recording saved (camera disconnected)",
+                failed="Recording stopped (camera disconnected) with error",
+            )
 
         for ui in self.ui_components:
             if isinstance(ui, RecorderFrame):
                 ui.refresh_status()
 
     def toggle_recording(self):
-        if self.engine and self.engine.is_recording:
-            engine = self.engine
-            engine.stop_recording()
-            self.engine = None
-            self.context.event_bus.publish('RECORDING_STATE_CHANGED', False)
-            if engine.error is not None:
-                self.context.event_bus.publish(
-                    'LOG_MESSAGE',
-                    f"Recording failed: {engine.error}",
-                )
-            else:
-                self.context.event_bus.publish(
-                    'LOG_MESSAGE',
-                    f"Recording saved: {os.path.basename(engine.filepath)} ({engine.frames_written} frames)",
-                )
-            return
-
         if self.engine:
-            self.engine.stop_recording()
-            if self.engine.error is not None:
-                self.context.event_bus.publish(
-                    'LOG_MESSAGE',
-                    f"Previous recording failed: {self.engine.error}",
-                )
-            self.engine = None
+            self._finish_recording()
+            return
 
         frozen = self.context.state.get('frozen_frame_data')
         if frozen is not None:
@@ -201,6 +175,9 @@ class PluginClass(SystemComponent):
 
         if not filepath:
             return
+        if camera.get_latest_frame() is None:  # lost while the dialog was open
+            self.context.event_bus.publish('LOG_MESSAGE', "Error: No camera feed available to record.")
+            return
 
         if self.player:
             self.stop_playback()
@@ -211,9 +188,10 @@ class PluginClass(SystemComponent):
             width=latest_frame['width'],
             height=latest_frame['height'],
             fps=fps,
-            on_error=lambda err: self._log_threadsafe(f"Recording error: {err}"),
+            on_error=lambda err: self.context.post('RECORDING_ERROR', err),
         )
         self.engine.start_recording()
+        camera.add_frame_listener(self._on_camera_frame)
         self.context.event_bus.publish('RECORDING_STATE_CHANGED', True)
         self.context.event_bus.publish(
             'LOG_MESSAGE',
@@ -246,24 +224,10 @@ class PluginClass(SystemComponent):
             )
             return
 
-        if self.engine:
-            engine = self.engine
-            was_recording = engine.is_recording
-            engine.stop_recording()
-            self.engine = None
-            if was_recording:
-                self.context.event_bus.publish('RECORDING_STATE_CHANGED', False)
-            if engine.error is not None:
-                self.context.event_bus.publish(
-                    'LOG_MESSAGE',
-                    f"Recording failed before playback: {engine.error}",
-                )
-            elif was_recording:
-                self.context.event_bus.publish(
-                    'LOG_MESSAGE',
-                    f"Stopped active recording before playback: "
-                    f"{os.path.basename(engine.filepath)} ({engine.frames_written} frames)",
-                )
+        self._finish_recording(
+            saved="Stopped active recording before playback",
+            failed="Recording failed before playback",
+        )
 
         self.player = player
         self.player.start()

@@ -5,12 +5,14 @@ import time
 import tkinter as tk
 import unittest
 import zlib
+from unittest.mock import patch
 
 import numpy as np
 
 from src.core.components.recorder import PluginClass as RecorderPlugin
 from src.core.components.recorder.player import RecordingPlayer
 from src.core.components.recorder.ui import PlaybackOverlay, RecorderFrame
+from src.core.device.platforms.simulator import SimulatorBackend
 from src.core.events import EventBus
 from src.gui.theme import apply_theme
 
@@ -62,6 +64,7 @@ class _FakeContext:
             'infos': {},
         }
         self.event_bus = EventBus()
+        self.post = self.event_bus.publish
         self._services = {}
         if camera is not None:
             self._services['camera'] = camera
@@ -230,7 +233,6 @@ class RecorderUITests(unittest.TestCase):
         self.assertEqual(self.logs, [])
 
     def test_cleanup_and_on_unload_unsubscribe_cleanly(self):
-        self.assertIn(self.plugin._on_frame_ready, self.ctx.event_bus._listeners.get('FRAME_READY', []))
         self.assertIn(
             self.plugin._on_stop_playback_request,
             self.ctx.event_bus._listeners.get('STOP_PLAYBACK_REQUEST', []),
@@ -246,7 +248,8 @@ class RecorderUITests(unittest.TestCase):
 
         self.plugin.on_unload(self.ctx)
 
-        self.assertNotIn(self.plugin._on_frame_ready, self.ctx.event_bus._listeners.get('FRAME_READY', []))
+        self.assertEqual([cb for cbs in self.ctx.event_bus._listeners.values() for cb in cbs
+                          if getattr(cb, '__self__', None) is self.plugin], [])
         self.assertNotIn(
             self.plugin._on_stop_playback_request,
             self.ctx.event_bus._listeners.get('STOP_PLAYBACK_REQUEST', []),
@@ -260,6 +263,60 @@ class RecorderUITests(unittest.TestCase):
             self.ctx.event_bus._listeners.get('CAMERA_STATE_CHANGED', []),
         )
         self.assertIsNone(self.ui._stats_after_id)
+
+    def _start_recording(self, camera, path):
+        self.ctx.set_service('camera', camera)
+        camera.start(0)
+        self.addCleanup(camera.stop)
+        self.assertTrue(_wait_until(lambda: camera.get_latest_frame() is not None))
+        with patch('src.core.components.recorder.filedialog.asksaveasfilename', return_value=path):
+            self.plugin.toggle_recording()
+
+    def test_every_camera_frame_is_recorded_once_while_the_ui_is_blocked(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "full.trv")
+            camera, sent = SimulatorBackend(), []
+            self._start_recording(camera, path)
+            camera.add_frame_listener(lambda frame: sent.append(frame['timestamp']))
+            time.sleep(1.0)  # the main thread does nothing: no UI loop, no FRAME_READY
+            camera.stop()
+            self.plugin.toggle_recording()
+
+            recorded = RecordingPlayer(path, self.ctx).frame_timestamps
+            self.assertGreater(len(sent), 15)
+            self.assertEqual(len(recorded), len(set(recorded)))
+            self.assertEqual(recorded[-len(sent):], sent)
+            self.assertLessEqual(len(recorded) - len(sent), 1)
+            self.assertTrue(any("full.trv" in m and "dropped" not in m for m in self.logs))
+            self.assertEqual(camera._listeners[:-1], [])
+
+    def test_write_error_ends_the_recording_and_tells_the_menu(self):
+        states = []
+        self.ctx.event_bus.subscribe('RECORDING_STATE_CHANGED', states.append)
+        posted = []
+        self.ctx.post = lambda name, data=None: posted.append((name, data))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._start_recording(SimulatorBackend(), os.path.join(tmpdir, "missing", "x.trv"))
+            self.assertTrue(_wait_until(lambda: posted))
+        self.ctx.event_bus.publish(*posted[0])
+        self.assertIsNone(self.plugin.engine)
+        self.assertEqual(states, [True, False])
+        self.assertTrue(any(m.startswith("Recording failed") for m in self.logs))
+
+    def test_camera_lost_while_the_file_dialog_is_open(self):
+        camera = SimulatorBackend()
+
+        def dialog(**_kwargs):
+            camera.stop()
+            return "/tmp/never-created.trv"
+
+        self.ctx.set_service('camera', camera)
+        camera.start(0)
+        self.assertTrue(_wait_until(lambda: camera.get_latest_frame() is not None))
+        with patch('src.core.components.recorder.filedialog.asksaveasfilename', dialog):
+            self.plugin.toggle_recording()
+        self.assertIsNone(self.plugin.engine)
+        self.assertFalse(os.path.exists("/tmp/never-created.trv"))
 
 
 if __name__ == "__main__":

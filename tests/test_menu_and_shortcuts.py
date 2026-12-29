@@ -41,6 +41,9 @@ class _FakeCamera:
     def get_latest_frame(self):
         return self._latest_frame
 
+    def add_frame_listener(self, callback):
+        pass
+
 
 class _FakeEngine:
     def __init__(self, filepath: str = "/tmp/rec.trv", is_recording: bool = True):
@@ -68,6 +71,7 @@ class _FakeContext:
     def __init__(self, root=None, camera=None):
         self.root = root
         self.event_bus = EventBus()
+        self.post = self.event_bus.publish
         self.state = {
             "params": {},
             "infos": {"fps": 30.0},
