@@ -2,6 +2,45 @@
 
 All notable changes to the Thermal Viewer application will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Simulated camera**: `--simulate` runs the app without hardware.
+- **PNG export**: save the view with or without overlays (`Cmd/Ctrl+E`).
+- **File menu and shortcuts**: load and record from the menu, `Escape` to resume live, `Space` to play or pause.
+- **Light and dark theme** that follows the system.
+- **Collapsible sidebar cards**.
+- **Temperature overlay** can be hidden with a checkbox.
+- **Log file** `logs/thermalized.log` in the user data folder, and an error dialog if the app cannot start.
+- **MIT license**, included in the packages.
+
+### Changed
+
+- Calibrations are now stored in the user data folder. Old profiles are not found automatically: load them once with **Load** (see the README).
+- Manual leveling covers -20 to 550 °C, and Min stays below Max.
+- `.xls` files are no longer offered for import. Use `.xlsx` or `.csv`.
+- Imported CSV and Excel frames are no longer spatially calibrated.
+- The sidebar is more compact.
+- A notice is shown while the sensor calibrates, instead of a black view.
+
+### Fixed
+
+- Windows and Linux now read raw data from the camera (not yet verified on hardware).
+- A lost camera is detected and reported instead of staying "Connected".
+- Refused camera permission on macOS is reported.
+- Recordings no longer lose camera frames when the interface is busy. Dropped frames are shown.
+- Wrong temperatures when importing some CSV and Excel files.
+- Snapshots save the frame you clicked on, with its capture time.
+- Flat-field capture no longer gets stuck.
+- Loading a smaller image no longer breaks pinned pixels.
+- A plugin that fails no longer stops the app.
+- `--debug` now works.
+- The HUD "Texture" value updates.
+- Recording is only offered when the camera is streaming.
+- Lower drawing cost and memory use.
+- The Linux checksum file now matches the `.deb` file name.
+
 ## [0.2.3-alpha] - 2026-12-21
 
 ### Added
