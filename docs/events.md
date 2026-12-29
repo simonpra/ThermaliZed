@@ -74,7 +74,7 @@ Runs a sequential, mutable processing chain. This is the heart of the thermal im
 The `EventBus` is designed for robustness:
 
 - **Isolation**: Each callback execution is wrapped in a `try/except` block. A failure in one plugin will not stop other plugins from receiving the event.
-- **Logging**: Failures are printed to the console with the `[EventBus]` prefix to aid in debugging.
+- **Logging**: Failures are written with their traceback to the log file (`logs/thermalized.log` in the user data folder). An identical error is logged at most once every 10 seconds.
 
 ---
 

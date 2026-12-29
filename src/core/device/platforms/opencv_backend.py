@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 
@@ -10,6 +11,8 @@ import time
 import numpy as np
 
 from src.core.device.base import BaseDeviceBackend, CaptureError
+
+logger = logging.getLogger(__name__)
 
 TC001_WIDTH = 256
 TC001_HEIGHT = 384
@@ -193,7 +196,7 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
                 extracted = extract_raw_yuy2_frame(frame, actual_w, actual_h)
                 if extracted is None:
                     if not warned_invalid:
-                        print(f'[OpenCVBackend] Dropping invalid frame (shape={getattr(frame, "shape", None)}, dtype={getattr(frame, "dtype", None)}) on #{real_index}')
+                        logger.warning('Dropping invalid frames (shape=%s, dtype=%s) on #%s', getattr(frame, "shape", None), getattr(frame, "dtype", None), real_index)
                         warned_invalid = True
                     continue
 

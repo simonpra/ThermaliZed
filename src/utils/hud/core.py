@@ -31,6 +31,7 @@ created when those parameters change, not every frame.
 """
 from __future__ import annotations
 
+import logging
 import tkinter as tk
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
@@ -39,6 +40,8 @@ from src.utils.hud.library import primitives, composites, thermal
 
 # Re-export RGBA for convenience
 from src.utils.hud.library.primitives import RGBA
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -563,8 +566,8 @@ class HUDEngine:
         if self._draw_fn is not None:
             try:
                 self._draw_fn()
-            except Exception as exc:
-                print(f"[HUDEngine] update() draw_fn raised: {exc}")
+            except Exception:
+                logger.exception("Draw function failed")
 
     # ------------------------------------------------------------------
     # Context-manager support (optional convenience)

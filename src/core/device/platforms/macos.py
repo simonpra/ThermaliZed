@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 import objc
@@ -8,6 +9,8 @@ from Quartz import CoreVideo as CV
 
 from src.core.device.platforms.macos_delegate import FrameDelegate
 from src.core.device.base import BaseDeviceBackend, CaptureError
+
+logger = logging.getLogger(__name__)
 
 class MacOSDeviceBackend(BaseDeviceBackend):
     """
@@ -34,11 +37,12 @@ class MacOSDeviceBackend(BaseDeviceBackend):
                 dName = d.localizedName()
                 dManufacturer = d.manufacturer()
                 dFormat = d.formats()
-                print(f"Device ID: {dId}, Model ID: {dModelId}, Name: {dName}, Manufacturer: {dManufacturer}, Format: {dFormat}")
+                logger.debug("Device %s, model %s, name %s, manufacturer %s, formats %s",
+                             dId, dModelId, dName, dManufacturer, dFormat)
                 
             return self.devices
-        except Exception as e:
-            print(f"Error getting device names: {e}")
+        except Exception:
+            logger.exception("Could not list the cameras")
             return []
     
     @staticmethod

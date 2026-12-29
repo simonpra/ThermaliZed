@@ -11,8 +11,11 @@ remain stateless and can be driven by the engine without coupling.
 """
 from __future__ import annotations
 
+import logging
 import tkinter as tk
 from typing import Dict, Optional, Tuple, Union
+
+logger = logging.getLogger(__name__)
 
 try:
     from PIL import Image, ImageDraw, ImageTk
@@ -185,6 +188,6 @@ def create_svg_icon(
             photo = tk.PhotoImage(file=filepath)
             cache[filepath] = photo
         except tk.TclError as exc:
-            print(f"[HUD/primitives] SVG load failed for {filepath!r}: {exc}")
+            logger.warning("SVG load failed for %r: %s", filepath, exc)
             return -1
     return canvas.create_image(x, y, image=photo, anchor=anchor)

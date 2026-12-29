@@ -126,7 +126,7 @@ class CaptureSessionTests(unittest.TestCase):
         self.addCleanup(backend.stop)
         backend.add_frame_listener(bad)
         backend.add_frame_listener(received.append)
-        with patch("builtins.print"):
+        with self.assertLogs("src.core.device.base", "ERROR"):
             backend.start(0)
             self.assertTrue(_wait_until(lambda: len(received) == 50))
         backend.remove_frame_listener(received.append)

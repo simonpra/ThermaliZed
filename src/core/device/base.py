@@ -1,7 +1,9 @@
 import abc
+import logging
 import threading
 import time
-import traceback
+
+logger = logging.getLogger(__name__)
 
 
 class CaptureError(Exception):
@@ -78,7 +80,7 @@ class BaseDeviceBackend(abc.ABC):
         except CaptureError as e:
             reason = str(e)
         except Exception as e:
-            traceback.print_exc()
+            logger.exception("Capture failed")
             reason = f"Capture failed: {e}"
         if stop_event.is_set():
             return
@@ -142,8 +144,8 @@ class BaseDeviceBackend(abc.ABC):
         for callback in listeners:
             try:
                 callback(dict(data))
-            except Exception as e:
-                print(f"[Device] Frame listener failed: {e}")
+            except Exception:
+                logger.exception("Frame listener failed")
 
     def get_latest_frame(self) -> dict | None:
         """

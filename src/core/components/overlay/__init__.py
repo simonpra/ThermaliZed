@@ -1,3 +1,4 @@
+import logging
 import tkinter as tk
 from tkinter import ttk
 from typing import Optional
@@ -6,6 +7,8 @@ import numpy as np
 from src.core.plugin_base import SystemComponent
 from .base_controls import BaseOverlayControl
 from .gradient_overlay import GradientOverlay
+
+logger = logging.getLogger(__name__)
 
 
 class OverlayControls(BaseOverlayControl):
@@ -91,8 +94,8 @@ class PluginClass(SystemComponent):
 
             return quantized
 
-        except Exception as e:
-            print(f"[GradientStep] Pipeline error: {e}")
+        except Exception:
+            logger.exception("Gradient step failed")
             return None
 
     def get_ui(self, parent_widget, zone):

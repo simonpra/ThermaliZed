@@ -1,4 +1,7 @@
+import logging
 import sys
+
+logger = logging.getLogger(__name__)
 
 class ThermalDeviceManager:
     """
@@ -19,11 +22,11 @@ class ThermalDeviceManager:
         platform = sys.platform
         
         if platform == 'darwin':
-            print("[DeviceManager] Loading macOS AVFoundation Backend")
+            logger.info("Loading the macOS AVFoundation backend")
             from src.core.device.platforms.macos import MacOSDeviceBackend
             return MacOSDeviceBackend()
         else:
-            print(f"[DeviceManager] Loading generic OpenCV Backend for platform '{platform}'")
+            logger.info("Loading the OpenCV backend for platform %s", platform)
             from src.core.device.platforms.opencv_backend import OpenCVDeviceBackend
             return OpenCVDeviceBackend()
 

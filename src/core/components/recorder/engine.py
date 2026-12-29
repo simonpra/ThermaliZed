@@ -1,3 +1,4 @@
+import logging
 import math
 import queue
 import struct
@@ -6,6 +7,8 @@ import time
 import zlib
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 class RecordingEngine(threading.Thread):
@@ -173,12 +176,12 @@ class RecordingEngine(threading.Thread):
 
         except (OSError, struct.error, zlib.error) as e:
             self.error = e
-            print(f"[RecordingEngine] Error writing to {self.filepath}: {e}")
+            logger.error("Could not write %s: %s", self.filepath, e)
             if self._on_error is not None:
                 try:
                     self._on_error(e)
-                except Exception as cb_err:
-                    print(f"[RecordingEngine] Error in on_error callback: {cb_err}")
+                except Exception:
+                    logger.exception("on_error callback failed")
         finally:
             with self._lock:
                 self.is_recording = False
