@@ -158,6 +158,27 @@ jobs:
             $archive.Dispose()
           }
 
+      - name: Launch smoke test
+        shell: pwsh
+        timeout-minutes: 5
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/smoke-data
+        run: |
+          $log = Join-Path $env:THERMALIZED_DATA_DIR 'logs/thermalized.log'
+          $proc = Start-Process -FilePath 'dist/ThermaliZed/ThermaliZed.exe' -ArgumentList '--smoke-test' -PassThru
+          $null = $proc.Handle  # cache the handle, otherwise ExitCode can be empty
+          $failure = $null
+          if (-not $proc.WaitForExit(60000)) {
+            $proc.Kill($true)
+            $failure = 'Smoke test did not finish within 60 s'
+          } elseif ($proc.ExitCode -ne 0) {
+            $failure = "Smoke test failed with exit code $($proc.ExitCode)"
+          }
+          if ($failure) {
+            if (Test-Path $log) { Get-Content $log } else { Write-Host "No log file at $log" }
+            throw $failure
+          }
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
@@ -214,6 +235,30 @@ jobs:
           test -f dist/ThermaliZed.app/Contents/Resources/VERSION || test -f dist/ThermaliZed.app/Contents/Frameworks/VERSION
           test -d dist/ThermaliZed.app/Contents/Resources/plugins || test -d dist/ThermaliZed.app/Contents/Frameworks/plugins
 
+      - name: Launch smoke test
+        timeout-minutes: 5
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/smoke-data
+        run: |
+          # macOS has no `timeout` command: poll, then kill after 60 s.
+          dist/ThermaliZed.app/Contents/MacOS/ThermaliZed --smoke-test &
+          pid=$!
+          for _ in $(seq 60); do
+            kill -0 "${pid}" 2>/dev/null || break
+            sleep 1
+          done
+          if kill -0 "${pid}" 2>/dev/null; then
+            echo "::error::Smoke test did not finish within 60 s"
+            kill -9 "${pid}"
+          fi
+          status=0
+          wait "${pid}" || status=$?
+          if [[ "${status}" -ne 0 ]]; then
+            echo "::error::Smoke test failed with exit code ${status}"
+            cat "${THERMALIZED_DATA_DIR}/logs/thermalized.log" || echo "No log file"
+            exit 1
+          fi
+
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
@@ -260,13 +305,26 @@ jobs:
           PYTHON: python
         run: bash ./packaging/build_linux_deb.sh
 
-      - name: Smoke-test .deb package
+      - name: Install .deb package
         run: |
           DEB_FILE=$(ls dist/thermalized_*_amd64.deb | head -n 1)
           dpkg-deb --info "${DEB_FILE}"
           dpkg-deb --contents "${DEB_FILE}" | head -n 40
           sudo apt-get install -y "./${DEB_FILE}"
           xvfb-run -a /usr/bin/thermalized --help
+
+      - name: Launch smoke test (installed package)
+        timeout-minutes: 5
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/smoke-data
+        run: |
+          status=0
+          xvfb-run -a timeout --kill-after=5 60 /usr/bin/thermalized --smoke-test || status=$?
+          if [[ "${status}" -ne 0 ]]; then
+            echo "::error::Smoke test failed with exit code ${status} (124 or 137 means it timed out)"
+            cat "${THERMALIZED_DATA_DIR}/logs/thermalized.log" || echo "No log file"
+            exit 1
+          fi
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
