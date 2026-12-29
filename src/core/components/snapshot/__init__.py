@@ -208,7 +208,9 @@ class SnapshotFrame(CardFrame):
                 self.context.event_bus.publish('LOG_MESSAGE', f"Failed to save PNG: {e}")
 
     def _take_snapshot(self):
-        if not self.last_frame_data:
+        # Keep the clicked frame: the event loop keeps running while the dialog is open.
+        frame = self.last_frame_data
+        if not frame:
             self.context.event_bus.publish('LOG_MESSAGE', "Error: No frame data available to snapshot.")
             return
 
@@ -230,10 +232,11 @@ class SnapshotFrame(CardFrame):
                 # Save the raw data and metadata
                 np.savez_compressed(
                     filepath,
-                    frame=self.last_frame_data['frame'],
-                    width=self.last_frame_data['width'],
-                    height=self.last_frame_data['height'],
-                    stride=self.last_frame_data['stride']
+                    frame=frame['frame'],
+                    width=frame['width'],
+                    height=frame['height'],
+                    stride=frame['stride'],
+                    timestamp=frame.get('recorded_timestamp', frame['timestamp']),
                 )
                 self.context.event_bus.publish('LOG_MESSAGE', f"Snapshot saved to: {os.path.basename(filepath)}")
             except Exception as e:
@@ -272,15 +275,28 @@ class SnapshotFrame(CardFrame):
     def _load_npz(self, filepath):
         """Load a compressed ``.npz`` snapshot and freeze it as the active frame."""
         try:
-            data = np.load(filepath)
-            frozen_data = {
-                'frame': data['frame'],
-                'width': int(data['width']),
-                'height': int(data['height']),
-                'stride': int(data['stride']),
-                'timestamp': time.time()
-            }
-            
+            with np.load(filepath) as data:
+                frozen_data = {
+                    'frame': data['frame'],
+                    'width': int(data['width']),
+                    'height': int(data['height']),
+                    'stride': int(data['stride']),
+                    # Load time: the renderer uses it to detect new frames.
+                    'timestamp': time.time()
+                }
+                if 'timestamp' in data.files:
+                    frozen_data['recorded_timestamp'] = float(data['timestamp'])
+
+            size = frozen_data['frame'].size
+            expected = frozen_data['height'] * frozen_data['stride']
+            if size != expected:
+                self.context.event_bus.publish(
+                    'LOG_MESSAGE',
+                    f"Failed to load snapshot: frame has {size} bytes, "
+                    f"expected {expected} (height x stride).",
+                )
+                return
+
             self._apply_loaded_snapshot(
                 frozen_data, f"Loaded snapshot: {os.path.basename(filepath)}"
             )
