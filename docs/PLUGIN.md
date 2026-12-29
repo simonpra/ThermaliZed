@@ -33,6 +33,19 @@ Every plugin interacts with the application through three primary lifecycle hook
 > - `ui_order = 0` — controls vertical ordering in the left sidebar (lower values mount higher; e.g., `calibration` uses `100` to sit at the bottom).
 > - `enabled = True` — set to `False` to prevent `AppContext` from loading the plugin without deleting its folder.
 
+If `on_load` or `get_ui` raises, the plugin is unloaded and the app starts without it. The error and its traceback are in the log file (`logs/thermalized.log` in the user data folder).
+
+### API Stability
+
+ThermaliZed is pre-release software, so the plugin API can still change between versions. Changes are listed in `CHANGELOG.md`.
+
+| Status | Parts |
+| :--- | :--- |
+| **Stable**: not expected to change | `SystemComponent` hooks, `ui_order`, `enabled`; `event_bus.publish` / `subscribe` / `unsubscribe` / `pipeline`; `context.post`; the events and pipelines listed in this guide; `HUDEngine` `draw_sensor_*`, `clear` and `set_sensor_mapping` |
+| **Experimental**: can change at any time | `src.gui` widgets and theme names, `context.state` keys not listed in this guide, services other than `camera`, the calibration and recorder internals, anything starting with `_` |
+
+From a worker thread, use `context.post(event, data)`. `event_bus.publish` and Tkinter calls are only safe on the main thread.
+
 ### Minimal Plugin Example
 
 A basic plugin that logs a message when loaded:
