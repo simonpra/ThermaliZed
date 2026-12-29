@@ -55,6 +55,7 @@ mkdir -p \
     "${STAGING}/opt/${PKG_NAME}" \
     "${STAGING}/usr/bin" \
     "${STAGING}/usr/share/applications" \
+    "${STAGING}/usr/share/doc/${PKG_NAME}" \
     "${STAGING}/usr/share/icons/hicolor/128x128/apps"
 
 cp -a "dist/${APP_NAME}/." "${STAGING}/opt/${PKG_NAME}/"
@@ -87,12 +88,15 @@ EOF
 
 cp "thermalized.png" "${STAGING}/usr/share/icons/hicolor/128x128/apps/${PKG_NAME}.png"
 
+cp "LICENSE" "${STAGING}/usr/share/doc/${PKG_NAME}/copyright"
+
 # Enforce standard Debian permissions
 find "${STAGING}" -type d -exec chmod 0755 {} +
 chmod 0755 "${STAGING}/opt/${PKG_NAME}/${APP_NAME}"
 chmod 0644 "${STAGING}/DEBIAN/control"
 chmod 0644 "${STAGING}/usr/share/applications/${PKG_NAME}.desktop"
 chmod 0644 "${STAGING}/usr/share/icons/hicolor/128x128/apps/${PKG_NAME}.png"
+chmod 0644 "${STAGING}/usr/share/doc/${PKG_NAME}/copyright"
 
 # ─── Build .deb ────────────────────────────────────────────────────────────────
 echo ""

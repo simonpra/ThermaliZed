@@ -31,6 +31,20 @@ else:
         'src.core.device.platforms.opencv_backend',
     ]
 
+
+
+def tree_datas(root):
+    """(source, destination dir) pairs for every file under root, minus junk."""
+    return [
+        (str(path), str(path.parent))
+        for path in sorted(Path(root).rglob('*'))
+        if path.is_file()
+        and '__pycache__' not in path.parts
+        and path.suffix != '.pyc'
+        and path.name != '.DS_Store'
+    ]
+
+
 a = Analysis(
     ['main.py'],
     pathex=[],
@@ -38,8 +52,9 @@ a = Analysis(
     datas=[
         ('VERSION', '.'),
         ('thermalized.png', '.'),
-        ('plugins', 'plugins'),
-        ('src/core/components', 'src/core/components'),
+        ('LICENSE', '.'),
+        *tree_datas('plugins'),
+        *tree_datas('src/core/components'),
     ],
     hiddenimports=hiddenimports,
     hookspath=[],
