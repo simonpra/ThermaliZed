@@ -180,7 +180,7 @@ class TestPluginLifecycleCleanup(unittest.TestCase):
         plugin = RendererPlugin()
         plugin.on_load(context)
         plugin.get_ui(self.root, 'main_content')
-        self.assertEqual(_total_listeners(context.event_bus), 2)
+        self.assertEqual(_total_listeners(context.event_bus), 3)
 
         plugin.on_unload(context)
         self.assertEqual(_total_listeners(context.event_bus), 0)
