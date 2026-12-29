@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 from PIL import Image, ImageTk
 from src.gui.components import Frame, PanedWindow, ScrollableFrame
+from src.gui.file_drop import enable_file_drop
 from src.gui.theme import PADDING, SIDEBAR_WIDTH, apply_theme
 from src.core.app_context import AppContext
 
@@ -35,7 +36,11 @@ class ThermalApp(tk.Tk):
         # Initialize context (loads plugins and binds them to zones automatically if they request it)
         self.context = AppContext(self, simulate=simulate)
         self._mount_plugins()
-        
+
+        canvas = self.context.get_service('renderer_canvas')
+        if canvas is not None:
+            enable_file_drop(canvas, self.context)
+
         # Setup application menu
         from src.gui.menu import ApplicationMenu
         self.app_menu = ApplicationMenu(self)

@@ -129,7 +129,8 @@ The following events are broadcasted by the core and can be utilized by any plug
 | `CAMERA_STATE_CHANGED` | `bool`   | Broadcast by device controls when a camera connects (`True`) or disconnects (`False`).                                                    |
 | `STOP_PLAYBACK_REQUEST` | `None`  | Request to stop any active `.trv` playback synchronously (e.g. before loading a snapshot).                                                |
 | `PLAYBACK_STOPPED` | `None`       | Broadcast by the recorder after playback stops and playback `frozen_frame_data` is cleared.                                               |
-| `LOAD_RECORDING_REQUEST` | `None` | Request from menu/shortcut to open the `.trv` recording file dialog.                                                                      |
+| `LOAD_SNAPSHOT_REQUEST` | `str` or `None` | Open this `.npz`, `.csv` or `.xlsx` file, or show the file dialog if there is no path.                                            |
+| `LOAD_RECORDING_REQUEST` | `str` or `None` | Play this `.trv` file, or show the file dialog if there is no path.                                                             |
 | `TOGGLE_RECORDING_REQUEST` | `None` | Request from menu/shortcut to start or stop `.trv` recording.                                                                           |
 | `TOGGLE_PLAYBACK_PAUSE_REQUEST` | `None` | Request from `Space` shortcut to play/pause active `.trv` playback.                                                                |
 | `RECORDING_STATE_CHANGED` | `bool` | Broadcast by the recorder when recording starts (`True`) or stops (`False`) to sync menu state.                                          |

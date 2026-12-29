@@ -108,8 +108,11 @@ class PluginClass(SystemComponent):
         if self.player is not None or has_overlay or has_playback_frame:
             self.stop_playback(log_message="Stopped playback.")
 
-    def _on_load_recording_request(self, _data=None):
-        self.load_recording()
+    def _on_load_recording_request(self, filepath=None):
+        if filepath:
+            self.play_file(filepath)
+        else:
+            self.load_recording()
 
     def _on_toggle_recording_request(self, _data=None):
         self.toggle_recording()
@@ -210,9 +213,10 @@ class PluginClass(SystemComponent):
             filetypes=(("Thermal Raw Video", "*.trv"), ("All Files", "*.*")),
         )
 
-        if not filepath:
-            return
+        if filepath:
+            self.play_file(filepath)
 
+    def play_file(self, filepath):
         if self.player:
             self.stop_playback()
 

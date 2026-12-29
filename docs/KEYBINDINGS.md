@@ -8,7 +8,7 @@ Quick reference for all keyboard shortcuts, dialog controls, and canvas mouse in
 
 | Action | macOS | Windows / Linux | Notes |
 | :--- | :--- | :--- | :--- |
-| **Load Snapshot…** | `Cmd + O` | `Ctrl + O` | Opens `.npz`, `.csv`, or `.xlsx` snapshot |
+| **Load Snapshot…** | `Cmd + O` | `Ctrl + O` | Opens `.npz`, `.csv`, or `.xlsx` snapshot. You can also drop the file on the thermal image |
 | **Save Snapshot…** | `Cmd + S` | `Ctrl + S` | Saves current raw frame as `.npz` |
 | **Save as PNG…** | `Cmd + E` | `Ctrl + E` | Exports rendered heatmap (with or without overlays) |
 | **Load Recording…** | `Cmd + Shift + O` | `Ctrl + Shift + O` | Opens a `.trv` recording for playback |

@@ -251,8 +251,11 @@ class SnapshotFrame(CardFrame):
     def _on_save_request(self, data=None):
         self._take_snapshot()
         
-    def _on_load_request(self, data=None):
-        self._load_snapshot()
+    def _on_load_request(self, filepath=None):
+        if filepath:
+            self._load_file(filepath)
+        else:
+            self._load_snapshot()
 
     def _on_save_png_request(self, data=None):
         self._save_png()
@@ -352,9 +355,10 @@ class SnapshotFrame(CardFrame):
             )
         )
 
-        if not filepath:
-            return
+        if filepath:
+            self._load_file(filepath)
 
+    def _load_file(self, filepath):
         ext = os.path.splitext(filepath)[1].lower()
         if ext == '.npz':
             self._load_npz(filepath)

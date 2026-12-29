@@ -139,7 +139,7 @@ Reports from real hardware are welcome in the [issues](https://github.com/simonp
 ## What is it for?
 
 - Visualize live thermal camera streams with low latency
-- Load and explore thermal datasets (`.npz`, `.csv`, `.xlsx`)
+- Load and explore thermal datasets (`.npz`, `.csv`, `.xlsx`): use the menu, or drop a file on the image
 - Manipulate 16-bit thermal data without compression loss
 - Adjust temperature bounds, contrast, and color palettes interactively
 - Interactively hover and pin individual sensor pixels to read their temperature
