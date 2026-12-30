@@ -69,6 +69,8 @@ Plug in the camera, pick it in the **Device Status** card and click **Connect**.
 
 ![ThermaliZed on Windows 11, connected to a TC001: a warm laptop, with the hottest and coldest points marked](docs/assets/screenshots/windows-live.png)
 
+![ThermaliZed on Linux, showing a snapshot of a house window and its shutters, with the hottest and coldest points marked](docs/assets/screenshots/linux-snapshot.png)
+
 ### Command line options
 
 | Option | Effect |
@@ -109,7 +111,8 @@ Snapshots are saved in `~/Pictures/TC001_Snapshots` by default, recordings in `~
 | Release packages | CI starts each one with the simulated camera |
 | Topdon TC001 on macOS | The app is built for this setup. 0.3.0-beta is not yet verified on hardware |
 | Topdon TC001 on Windows | Detection and live view checked on Windows 11, running from source |
-| Topdon TC001 on Linux | Not verified on hardware |
+| App on Linux, simulated camera | Tests, live view and the packaged app checked on Ubuntu 24.04 under WSL 2 |
+| Topdon TC001 on Linux | Detection and connection checked under WSL 2. Live image and temperatures not verified: USB passthrough delivered incomplete frames |
 | Other cameras | Not tested |
 
 Reports from real hardware are welcome in the [issues](https://github.com/simonpra/ThermaliZed/issues).

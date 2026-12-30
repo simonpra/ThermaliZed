@@ -68,6 +68,12 @@ python -m unittest discover -s tests -v
 
 The GUI tests need a display. On a headless Linux machine, prefix the command with `xvfb-run -a`.
 
+### Linux testing from Windows (WSL 2)
+
+WSL 2 can run the tests, the app with `--simulate` and the `.deb` build. Windows 11 shows the app window through WSLg. Checked on Ubuntu 24.04 with Python 3.12 and Tk 8.6.
+
+Do not use it to check the live image. With a TC001 passed through by [usbipd-win](https://github.com/dorssel/usbipd-win) 5.3.0, the app detected the camera and connected, but each frame held about 3% of its data and every temperature read -273.15 °C. `v4l2-ctl` got the same incomplete frames, so the problem is outside the app. Use a real Linux machine or a live USB stick instead.
+
 Lint, with the version CI uses (rules in `ruff.toml`, real errors only):
 
 ```bash
