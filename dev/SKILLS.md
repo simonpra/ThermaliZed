@@ -384,7 +384,7 @@ Always use `src.utils.functions.to_degrees_c(raw)` and `to_raw(celsius)` — nev
 
 ## 10. Testing Plugins
 
-Always run tests with the project virtual environment (`.venv/bin/python`), which has `PIL`, `cv2`, and `numpy` installed:
+Always run tests with the project virtual environment (`.venv/bin/python`, or `.venv\Scripts\python.exe` on Windows), which has `PIL`, `cv2`, and `numpy` installed:
 
 ```bash
 # Single test file
@@ -442,6 +442,7 @@ context.event_bus.publish("HUD_DRAW", {
 | Canvas calls from a background thread | Use `context.post(event, data)` and draw from the event's subscriber |
 | Treating any `frozen_frame_data` as a snapshot | Check `frozen.get('source')` (`'playback'` for recordings, `'import'` for CSV/Excel files, absent for `.npz` snapshots) |
 | Processing / recording `0x8000` frames | They are sensor calibration placeholders; skip them (the recorder does) |
+| Setting `OPENCV_*` environment variables in a module | Set them at the top of `main.py`: OpenCV reads them once, when the first module imports `cv2` |
 | Running tests with system `python3` (missing `PIL`/`cv2`) | Use `.venv/bin/python -m unittest discover -s tests` |
 
 ---

@@ -59,7 +59,7 @@ body:
       description: >
         Found in logs/thermalized.log in the user data folder (see the README).
         Read it before you paste it. It can contain file paths with your user name,
-        and this issue is public. Versions up to 0.2.3-alpha have no log file.
+        and this issue is public.
       render: text
     validations:
       required: false

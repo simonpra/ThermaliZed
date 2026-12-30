@@ -5,7 +5,7 @@
 - **Python 3.11 or newer**. CI tests 3.11 and 3.14 and builds with 3.14. [PyEnv](https://github.com/pyenv/pyenv#installation) can install any version.
 - **Tkinter**. With Tk 9 you get SVG icons; with Tk 8.6 some icons fall back to Unicode glyphs.
 - **macOS**: Apple silicon or Intel. Use a Python built for your processor, not an x86 one under Rosetta 2. If `pip` has to compile PyObjC, install the Xcode Command Line Tools (`xcode-select --install`). Your terminal or IDE needs camera access in **System Settings > Privacy & Security > Camera**.
-- **Windows**: the camera is read through OpenCV.
+- **Windows**: the camera is read through OpenCV, with Media Foundation first and DirectShow as a fallback.
 - **Linux**: the camera is read through OpenCV (V4L2). On Debian or Ubuntu you may need `python3-tk`, `libgl1` and `libglib2.0-0`. Add your user to the `video` group (`sudo usermod -aG video $USER`, then log out and back in).
 
 ## Quick Start
@@ -16,7 +16,7 @@
 
    ```bash
    python -m venv .venv
-   source .venv/bin/activate
+   source .venv/bin/activate      # Windows: .venv\Scripts\activate
    pip install --upgrade pip
    ```
 
@@ -38,6 +38,8 @@
    ```
 
    On Linux, an environment created before 0.3.0 must first run `pip uninstall opencv-python`, because the headless package replaces it.
+
+   A virtual environment only works on the system that created it. If you sync the checkout between computers, create one per computer, outside the synced folder.
 
 3. Connect your thermal camera via USB. Without one, use `--simulate` or load the [sample snapshot](../thermal_pictures/tc001_snapshot.npz).
 4. Run the application:

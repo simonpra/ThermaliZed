@@ -61,11 +61,13 @@ sha256sum -c SHA256SUMS.txt --ignore-missing        # Linux
 shasum -a 256 -c SHA256SUMS.txt --ignore-missing    # macOS
 ```
 
-On Windows, run `Get-FileHash <file>` in PowerShell and compare the result with the line in the file. In 0.2.3-alpha the `.deb` is listed under a slightly different name, so compare its hash by eye.
+On Windows, run `Get-FileHash <file>` in PowerShell and compare the result with the line in the file.
 
 ## First run
 
 Plug in the camera, pick it in the **Device Status** card and click **Connect**.
+
+![ThermaliZed on Windows 11, connected to a TC001: a warm laptop, with the hottest and coldest points marked](docs/assets/screenshots/windows-live.png)
 
 ### Command line options
 
@@ -80,8 +82,6 @@ thermalized --simulate                                               # Linux pac
 /Applications/ThermaliZed.app/Contents/MacOS/ThermaliZed --simulate  # macOS package
 ThermaliZed.exe --simulate                                           # Windows package
 ```
-
-These options are not in the 0.2.3-alpha packages.
 
 ### Where your files are
 
@@ -100,18 +100,6 @@ Calibration profiles and the log are in the user data folder:
 
 Snapshots are saved in `~/Pictures/TC001_Snapshots` by default, recordings in `~/Pictures/TC001_Recordings`.
 
-### Upgrading from 0.2.3-alpha
-
-0.2.3-alpha kept calibrations in a `calibrations/` folder next to the app or in the source checkout. Newer versions do not look there.
-
-1. Copy the old `.npz` profile somewhere you can find it, **before** you delete or replace the old app. Look here:
-   - macOS package: right-click the app, **Show Package Contents**, then `Contents/MacOS/calibrations/`
-   - Windows package: `calibrations\` next to `ThermaliZed.exe`
-   - Linux package: `/opt/thermalized/calibrations/`, if it exists
-   - Source: `calibrations/` at the top of the checkout
-2. In the new version, open the **Calibration** card, click **Load** and pick the file.
-3. Click **Save** to keep a copy in the user data folder.
-
 ## Status
 
 | Area | State |
@@ -119,8 +107,9 @@ Snapshots are saved in `~/Pictures/TC001_Snapshots` by default, recordings in `~
 | Processing, recording, playback, snapshots, calibration | Covered by automated tests with simulated or mocked cameras |
 | Tests on Linux, Windows and macOS | Run in CI on every pull request |
 | Release packages | CI starts each one with the simulated camera |
-| Topdon TC001 on macOS | The app is built for this setup. The changes since 0.2.3-alpha are not verified on hardware |
-| Topdon TC001 on Windows and Linux | Not verified on hardware |
+| Topdon TC001 on macOS | The app is built for this setup. 0.3.0-beta is not yet verified on hardware |
+| Topdon TC001 on Windows | Detection and live view checked on Windows 11, running from source |
+| Topdon TC001 on Linux | Not verified on hardware |
 | Other cameras | Not tested |
 
 Reports from real hardware are welcome in the [issues](https://github.com/simonpra/ThermaliZed/issues).
