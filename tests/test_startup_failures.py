@@ -20,7 +20,9 @@ from tests._isolation import use_temp_data_dir
 
 def _has_tk_display() -> bool:
     try:
-        tk.Tk().destroy()
+        probe = tk.Tk()
+        probe.withdraw()  # without it, Tk 9.1 on macOS crashes when the next window opens
+        probe.destroy()
         return True
     except tk.TclError:
         return False
