@@ -1,3 +1,4 @@
+import logging
 import math
 import queue
 import struct
@@ -6,6 +7,8 @@ import time
 import zlib
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 class RecordingEngine(threading.Thread):
@@ -41,6 +44,8 @@ class RecordingEngine(threading.Thread):
         self.calibration_frames_skipped = 0
         self.error = None
         self.start_time = 0.0
+
+        self._last_timestamp = None
 
         self._expected_stride = self.width * 2
         self._expected_size = self.height * self._expected_stride
@@ -99,20 +104,22 @@ class RecordingEngine(threading.Thread):
         """
         Adds a frame to the recording queue.
         frame_data_dict should contain 'frame' (the packed raw buffer) and optionally
-        'timestamp' and 'stride'.
+        'timestamp' and 'stride'. Called from the capture thread, one caller at a time.
         """
         with self._lock:
             if not self.is_recording or self._stop_event.is_set():
                 return
 
+        timestamp = float(frame_data_dict.get('timestamp', time.time()))
+        if timestamp == self._last_timestamp:
+            return  # same camera frame delivered twice
+        self._last_timestamp = timestamp
+
         buf = self._normalize_frame(frame_data_dict)
         if buf is None:
             return
 
-        payload = {
-            'frame': buf,
-            'timestamp': float(frame_data_dict.get('timestamp', time.time())),
-        }
+        payload = {'frame': buf, 'timestamp': timestamp}
 
         with self._lock:
             if not self.is_recording or self._stop_event.is_set():
@@ -169,12 +176,12 @@ class RecordingEngine(threading.Thread):
 
         except (OSError, struct.error, zlib.error) as e:
             self.error = e
-            print(f"[RecordingEngine] Error writing to {self.filepath}: {e}")
+            logger.error("Could not write %s: %s", self.filepath, e)
             if self._on_error is not None:
                 try:
                     self._on_error(e)
-                except Exception as cb_err:
-                    print(f"[RecordingEngine] Error in on_error callback: {cb_err}")
+                except Exception:
+                    logger.exception("on_error callback failed")
         finally:
             with self._lock:
                 self.is_recording = False

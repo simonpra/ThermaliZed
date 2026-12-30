@@ -141,6 +141,15 @@ class RecordingEngineTests(unittest.TestCase):
             os.remove(path)
             self.assertFalse(os.path.exists(path))
 
+    def test_same_frame_delivered_twice_is_written_once(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            engine = RecordingEngine(os.path.join(tmpdir, "dup.trv"), width=16, height=8)
+            engine.start_recording()
+            for ts in (1.0, 1.0, 1.04, 1.04):
+                engine.enqueue_frame({'frame': _make_frame(16, 8), 'stride': 32, 'timestamp': ts})
+            self.assertTrue(engine.stop_recording())
+            self.assertEqual(engine.frames_written, 2)
+
     def test_invalid_dimensions_and_fps_raise(self):
         for kwargs in (
             dict(width=0, height=384, fps=30.0),

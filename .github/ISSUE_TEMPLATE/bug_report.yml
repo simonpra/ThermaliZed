@@ -1,0 +1,65 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: macOS 15.5 (Apple silicon), Windows 11, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ThermaliZed version
+      description: Shown in the About dialog.
+      placeholder: 0.3.0-beta
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Package or source
+      options:
+        - Windows package (.zip)
+        - macOS package (.dmg)
+        - Linux package (.deb)
+        - Run from source
+    validations:
+      required: true
+  - type: input
+    id: camera
+    attributes:
+      label: Camera model
+      description: Write "simulator" if you used --simulate, or "none" if you opened a file.
+      placeholder: Topdon TC001
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log file
+      description: >
+        Found in logs/thermalized.log in the user data folder (see the README).
+        Read it before you paste it. It can contain file paths with your user name,
+        and this issue is public.
+      render: text
+    validations:
+      required: false

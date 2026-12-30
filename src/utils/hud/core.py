@@ -31,6 +31,7 @@ created when those parameters change, not every frame.
 """
 from __future__ import annotations
 
+import logging
 import tkinter as tk
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
@@ -39,6 +40,8 @@ from src.utils.hud.library import primitives, composites, thermal
 
 # Re-export RGBA for convenience
 from src.utils.hud.library.primitives import RGBA
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -64,8 +67,9 @@ class HUDEngine:
         canvas: The underlying ``tk.Canvas``.
         mapper: :class:`~src.utils.hud.mapper.CoordMapper` — sensor ↔ canvas
             coordinate transform.  Configure via :meth:`set_sensor_mapping`.
-        image_cache: Per-frame ``PhotoImage`` reference dict.  Keeps PIL
-            objects alive so Tkinter doesn't garbage-collect them.
+        image_cache: ``PhotoImage`` references for the images on the canvas.
+            Keeps them alive so Tkinter doesn't garbage-collect them;
+            :meth:`clear` releases those of the items it deletes.
     """
 
     def __init__(self, canvas: tk.Canvas) -> None:
@@ -122,6 +126,7 @@ class HUDEngine:
                     self.canvas.delete(item)
                 except tk.TclError:
                     pass
+                self.image_cache.pop(f"item_{item}", None)
             # Invalidate the full frame_registry so dedup tokens are not
             # stale for re-draws on cleared layers.
             self._frame_registry.clear()
@@ -561,8 +566,8 @@ class HUDEngine:
         if self._draw_fn is not None:
             try:
                 self._draw_fn()
-            except Exception as exc:
-                print(f"[HUDEngine] update() draw_fn raised: {exc}")
+            except Exception:
+                logger.exception("Draw function failed")
 
     # ------------------------------------------------------------------
     # Context-manager support (optional convenience)

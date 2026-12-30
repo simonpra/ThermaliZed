@@ -10,7 +10,7 @@ Because it records the **raw packed frame** (before any pipeline step, colormap 
 
 ```mermaid
 flowchart LR
-    AC["AppContext loop"] -->|FRAME_READY| RP["Recorder PluginClass"]
+    CAM["Camera capture thread"] -->|frame listener| RP["Recorder PluginClass"]
     RP -->|enqueue_frame| ENG["RecordingEngine thread"]
     ENG -->|zlib + write| F[(".trv file")]
     F --> PL["RecordingPlayer thread"]
@@ -20,7 +20,7 @@ flowchart LR
 
 | File | Class | Role |
 | :--- | :--- | :--- |
-| `recorder/__init__.py` | `PluginClass` | Controller. Subscribes to `FRAME_READY`, `STOP_PLAYBACK_REQUEST`, and `CAMERA_STATE_CHANGED`, owns the engine and player, handles file dialogs and mutual exclusion. |
+| `recorder/__init__.py` | `PluginClass` | Controller. Listens to every camera frame while recording, subscribes to `STOP_PLAYBACK_REQUEST` and `CAMERA_STATE_CHANGED`, owns the engine and player, handles file dialogs and mutual exclusion. |
 | `recorder/engine.py` | `RecordingEngine` | Writer thread: validates frames, compresses and writes them. |
 | `recorder/player.py` | `RecordingPlayer` | Reader thread: indexes the file, then feeds frames into `frozen_frame_data` with correct timing. |
 | `recorder/ui.py` | `RecorderFrame`, `PlaybackOverlay` | Sidebar panel and the transport overlay drawn on the canvas. |
@@ -36,6 +36,8 @@ flowchart LR
    - ⏯ play / pause (pressing play at the end restarts from frame 0),
    - timeline slider to seek, with a `current / total` frame counter.
 3. **Resume live**: click **Stop Playback / Resume Live**.
+
+![A recording during playback, with the transport overlay at the bottom right](assets/screenshots/playback.png)
 
 ---
 
@@ -86,9 +88,10 @@ with open("capture.trv", "rb") as f:
 - The FPS stored in the header is `state['infos']['fps']` when it is between 5 and 120, otherwise 25 on macOS or 30 elsewhere.
 - Frames whose whole thermal half equals `0x8000` (sensor calibration placeholder) are **skipped** and counted in `calibration_frames_skipped`.
 - Rows padded with extra stride are trimmed so the stored frame is always tightly packed `height * width * 2` bytes. Frames of any other size are ignored.
-- The writer queue holds 120 frames. When it is full, new frames are **dropped** and counted in `dropped_frames`; the UI is never blocked.
+- Frames come straight from the capture thread (`camera.add_frame_listener`), so a busy interface does not lose any. A frame delivered twice is written once.
+- The writer queue holds 120 frames. When it is full, new frames are **dropped** and counted in `dropped_frames`, which the recorder card shows; the UI is never blocked.
 - The file is flushed every 10 frames, and on stop the queue is drained before the thread exits.
-- Write errors (`OSError`, ...) are stored in `engine.error` and reported through the `on_error` callback, which the plugin marshals to the main thread.
+- Write errors (`OSError`, ...) are stored in `engine.error` and reported through the `on_error` callback, which the plugin sends to the main thread with `context.post()`. The recording then ends and `RECORDING_STATE_CHANGED(False)` is published.
 
 **Playback**
 
@@ -171,4 +174,4 @@ if isinstance(frozen, dict) and frozen.get('source') == 'playback':
 | `timestamp` | Time the frame was pushed (now). |
 
 > [!NOTE]
-> Worker threads must never touch Tkinter. The recorder only assigns `state['frozen_frame_data']` from its thread and sends log messages through `root.after(0, ...)`. See the threading rules in [dev/SKILLS.md](../dev/SKILLS.md).
+> Worker threads must never touch Tkinter. The recorder only assigns `state['frozen_frame_data']` from its thread and sends log messages through `context.post()`. See the threading rules in [dev/SKILLS.md](../dev/SKILLS.md).

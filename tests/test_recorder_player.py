@@ -27,6 +27,7 @@ class _FakeContext:
         self.root = None
         self.state = {}
         self.event_bus = _FakeEventBus()
+        self.post = self.event_bus.publish
 
 
 def _make_frame(width=256, height=384, raw_temp=19000):

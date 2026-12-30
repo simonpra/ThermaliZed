@@ -235,6 +235,40 @@ class TestControlDeviceFrame(unittest.TestCase):
         self.assertEqual(frame.status_badge.variant, "neutral")
         self.assertIn(("CAMERA_STATE_CHANGED", False), ctx.event_bus.events)
 
+    def _connected_frame(self, camera):
+        ctx = _DummyContext(camera)
+        frame = ControlDeviceFrame(_DummyParent(self.root, ctx))
+        self.assertTrue(self._pump_until(lambda: not frame._scan_in_progress))
+        frame._on_connect()
+        return ctx, frame
+
+    def test_badge_follows_the_stream_and_camera_loss_disconnects(self):
+        camera = _FakeCamera(get_devices_fn=lambda: ["TC001"])
+        camera.status, camera.error = "connecting", None
+        ctx, frame = self._connected_frame(camera)
+        self.assertEqual(frame.status_badge.text, "Connecting...")
+
+        camera.status = "streaming"
+        self.assertTrue(self._pump_until(lambda: frame.status_badge.text == "Connected"))
+
+        camera.status, camera.error = "lost", "The camera was unplugged"
+        self.assertTrue(self._pump_until(lambda: frame.status_badge.text == "Camera lost"))
+        self.assertEqual(frame.status_badge.variant, "error")
+        self.assertFalse(ctx.state["camera_connected"])
+        self.assertEqual(camera.stop_calls, 1)
+        self.assertEqual(ctx.event_bus.events.count(("CAMERA_STATE_CHANGED", False)), 1)
+        self.assertIn(("LOG_MESSAGE", "Camera lost: The camera was unplugged"), ctx.event_bus.events)
+        self.assertEqual(frame.connect_btn.cget("text"), "Connect")
+        self.assertIsNone(frame._status_poll_id)
+
+    def test_manual_disconnect_stops_following_the_camera(self):
+        camera = _FakeCamera(get_devices_fn=lambda: ["TC001"])
+        camera.status, camera.error = "streaming", None
+        _ctx, frame = self._connected_frame(camera)
+        frame._on_disconnect()
+        self.assertIsNone(frame._status_poll_id)
+        self.assertEqual(frame.status_badge.text, "Not Connected")
+
 
 if __name__ == "__main__":
     unittest.main()

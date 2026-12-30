@@ -66,6 +66,7 @@ class _TrackingState(dict):
 class _MiniContext:
     def __init__(self, camera=None, state=None):
         self.event_bus = EventBus()
+        self.post = self.event_bus.publish
         self.state = state if state is not None else {"params": {}}
         self._services = {}
         if camera is not None:
@@ -73,6 +74,9 @@ class _MiniContext:
 
     def get_service(self, name: str):
         return self._services.get(name)
+
+    def register_service(self, name: str, service):
+        self._services[name] = service
 
 
 @unittest.skipUnless(_HAS_TK_DISPLAY, "No display available for Tk GUI tests")
@@ -163,6 +167,57 @@ class TestSnapshotUI(unittest.TestCase):
                 self.assertEqual(int(saved["height"]), pb_frame["height"])
                 self.assertEqual(int(saved["stride"]), pb_frame["stride"])
 
+    def _save_to(self, path, frame, during_dialog=None):
+        self.ctx.event_bus.publish("FRAME_READY", frame)
+
+        def _dialog(**_kwargs):
+            if during_dialog is not None:
+                self.ctx.event_bus.publish("FRAME_READY", during_dialog)
+            return path
+
+        with patch("src.core.components.snapshot.filedialog.asksaveasfilename", side_effect=_dialog):
+            self.panel._take_snapshot()
+
+    def test_snapshot_saves_clicked_frame_not_one_arriving_during_dialog(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "clicked.npz")
+            self._save_to(path, _make_frame(1), during_dialog=_make_frame(2))
+            with np.load(path) as saved:
+                np.testing.assert_array_equal(saved["frame"], _make_frame(1)["frame"])
+
+    def test_snapshot_timestamp_round_trip(self):
+        playback = _make_frame(3, source="playback")
+        playback["recorded_timestamp"] = 1234.5
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for frame, expected in ((_make_frame(3), 1.0), (playback, 1234.5)):
+                path = os.path.join(tmpdir, "t.npz")
+                self._save_to(path, frame)
+                with np.load(path) as saved:
+                    self.assertEqual(float(saved["timestamp"]), expected)
+                self.panel._load_npz(path)
+                loaded = self.ctx.state["frozen_frame_data"]
+                self.assertEqual(loaded["recorded_timestamp"], expected)
+                self.assertGreater(loaded["timestamp"], 1_000_000)
+
+    def test_load_npz_without_timestamp(self):
+        frame = _make_frame(4)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "old.npz")
+            np.savez_compressed(path, frame=frame["frame"], width=8, height=12, stride=16)
+            self.panel._load_npz(path)
+        self.assertNotIn("recorded_timestamp", self.ctx.state["frozen_frame_data"])
+
+    def test_load_npz_rejects_wrong_frame_size(self):
+        messages: list[str] = []
+        self.ctx.event_bus.subscribe("LOG_MESSAGE", messages.append)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "bad.npz")
+            np.savez_compressed(path, frame=np.zeros(10, dtype=np.uint8), width=8, height=12, stride=16)
+            self.panel._load_npz(path)
+        self.assertIsNone(self.ctx.state.get("frozen_frame_data"))
+        self.assertEqual(len(messages), 1)
+        self.assertIn("expected 192", messages[0])
+
     def test_load_npz_and_csv_stop_playback_before_setting_frozen_frame(self):
         events: list[str] = []
 
@@ -202,10 +257,26 @@ class TestSnapshotUI(unittest.TestCase):
             self.panel._load_csv(csv_path)
 
             self.assertEqual(events, ["STOP_PLAYBACK", "SET_FROZEN"])
-            self.assertNotIn("source", self.ctx.state["frozen_frame_data"])
+            self.assertEqual(self.ctx.state["frozen_frame_data"]["source"], "import")
             self.assertIs(self.panel.last_frame_data, self.ctx.state["frozen_frame_data"])
             self.assertEqual(self._btn_state(self.panel.btn_resume), tk.NORMAL)
             self.assertEqual(self._btn_state(self.panel.btn_snap), tk.NORMAL)
+
+    def test_renderer_calibrates_snapshots_and_playback_but_not_imports(self):
+        from src.core.components.renderer import ThermalViewFrame
+
+        view = ThermalViewFrame(self.root, self.ctx)
+        imported = self.panel._create_raw_buffer(np.full((6, 8), 30.0))
+        for frame, expected in (
+            (imported, False),
+            (_make_frame(1), True),
+            (_make_frame(1, source="playback"), True),
+        ):
+            view._last_render_state = None
+            with patch("src.core.components.renderer.process_thermal_frame",
+                       return_value=(None, {}, {})) as process:
+                view.on_frame_ready(frame)
+            self.assertIs(process.call_args.kwargs["apply_calibration"], expected)
 
     def test_playback_stopped_with_and_without_live_camera(self):
         # No live camera -> clears frame and disables btn_snap

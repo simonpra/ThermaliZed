@@ -1,17 +1,21 @@
 import ctypes
+import logging
 import os
 import sys
 import tkinter as tk
 from tkinter import ttk
 from PIL import Image, ImageTk
 from src.gui.components import Frame, PanedWindow, ScrollableFrame
+from src.gui.file_drop import enable_file_drop
 from src.gui.theme import PADDING, SIDEBAR_WIDTH, apply_theme
 from src.core.app_context import AppContext
+
+logger = logging.getLogger(__name__)
 
 class ThermalApp(tk.Tk):
     """Main window for the Tkinter TC001 Thermal Camera application."""
     
-    def __init__(self):
+    def __init__(self, simulate: bool = False):
         super().__init__()
         
         self._app_icons = []
@@ -30,15 +34,28 @@ class ThermalApp(tk.Tk):
         self._build_dynamic_zones()
         
         # Initialize context (loads plugins and binds them to zones automatically if they request it)
-        self.context = AppContext(self)
+        self.context = AppContext(self, simulate=simulate)
         self._mount_plugins()
-        
+
+        canvas = self.context.get_service('renderer_canvas')
+        if canvas is not None:
+            enable_file_drop(canvas, self.context)
+
         # Setup application menu
         from src.gui.menu import ApplicationMenu
         self.app_menu = ApplicationMenu(self)
         
         # Close handler
         self.protocol("WM_DELETE_WINDOW", self._on_closing)
+
+    def report_callback_exception(self, exc, val, tb):
+        """Tk calls this for an error in a button, timer or key handler."""
+        logger.error("Error in a UI callback", exc_info=(exc, val, tb))
+        context = getattr(self, 'context', None)
+        if context is not None:
+            context.event_bus.publish(
+                'LOG_MESSAGE', f"Unexpected error: {val}. See the log file for details."
+            )
 
     def _get_base_dir(self):
         """Returns the application root directory (source checkout or PyInstaller bundle)."""
@@ -72,7 +89,7 @@ class ThermalApp(tk.Tk):
             if self._app_icons:
                 self.iconphoto(True, *self._app_icons)
         except (OSError, tk.TclError) as e:
-            print(f"Error loading app icon: {e}")
+            logger.warning("Could not load the app icon: %s", e)
 
     def _load_version(self):
         """Reads the application version from the VERSION file in the root."""
@@ -81,8 +98,8 @@ class ThermalApp(tk.Tk):
             if os.path.exists(version_path):
                 with open(version_path, 'r') as f:
                     return f.read().strip()
-        except Exception as e:
-            print(f"Error reading VERSION file: {e}")
+        except OSError as e:
+            logger.warning("Could not read the VERSION file: %s", e)
         return "0.0.0-unknown"
 
     def _build_dynamic_zones(self):
@@ -124,19 +141,12 @@ class ThermalApp(tk.Tk):
             key=lambda p: getattr(p, 'ui_order', 0),
         )
         for plugin in ordered_plugins:
-            for zone_name, zone_frame in self.zones.items():
-                
-                # If this zone is a ScrollableFrame, plugins must attach to its inner content frame
-                target_parent = zone_frame
-                if hasattr(zone_frame, 'scrollable_content'):
-                    target_parent = zone_frame.scrollable_content
-                    
-                ui_component = plugin.get_ui(target_parent, zone_name)
-                if ui_component:
-                    if zone_name == 'left_sidebar':
-                        ui_component.pack(fill=tk.X, expand=False, pady=PADDING["sidebar_card_gap"])
-                    else:
-                        ui_component.pack(fill=tk.BOTH, expand=True)
+            try:
+                self._mount_plugin(plugin)
+            except Exception:
+                name = type(plugin).__module__.rpartition('.')[2]
+                self.context.report_plugin_failure(name, 'get_ui')
+                self.context.unload_plugin(plugin)
 
         # Ensure sidebar is wide enough for DPI-scaled fonts without clipping
         self.update_idletasks()
@@ -145,6 +155,28 @@ class ThermalApp(tk.Tk):
             req_w = sidebar.scrollable_content.winfo_reqwidth() + 14
             target_w = max(SIDEBAR_WIDTH, min(540, req_w))
             sidebar.configure(width=target_w)
+
+    def _mount_plugin(self, plugin):
+        """Pack the widgets of one plugin. If a zone fails, no widget of the plugin is left."""
+        created = []
+        try:
+            for zone_name, zone_frame in self.zones.items():
+                # Plugins attach to the inner content frame of a ScrollableFrame
+                parent = getattr(zone_frame, 'scrollable_content', zone_frame)
+                existing = set(parent.winfo_children())
+                try:
+                    ui_component = plugin.get_ui(parent, zone_name)
+                finally:
+                    created += [w for w in parent.winfo_children() if w not in existing]
+                if ui_component:
+                    if zone_name == 'left_sidebar':
+                        ui_component.pack(fill=tk.X, expand=False, pady=PADDING["sidebar_card_gap"])
+                    else:
+                        ui_component.pack(fill=tk.BOTH, expand=True)
+        except Exception:
+            for widget in created:
+                widget.destroy()
+            raise
 
     def _on_closing(self):
         """
@@ -158,11 +190,7 @@ class ThermalApp(tk.Tk):
             app_menu.cleanup()
 
         # Notify plugins of unload
-        for plugin in self.context.plugins:
-            try:
-                plugin.on_unload(self.context)
-            except Exception as e:
-                print(f"Error unloading plugin: {e}")
+        self.context.unload_plugins()
 
         camera = self.context.get_service('camera')
         if camera:

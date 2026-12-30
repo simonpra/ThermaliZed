@@ -1,8 +1,8 @@
 et_xmlfile==2.0.0
 numpy==2.4.4
-opencv-python==4.13.0.92
+# Linux: no Qt libraries. Windows: the headless build has no Media Foundation cameras.
+opencv-python==4.13.0.92 ; sys_platform != "linux"
+opencv-python-headless==4.13.0.92 ; sys_platform == "linux"
 openpyxl==3.1.5
-pandas==3.0.2
 pillow==12.2.0
-python-dateutil==2.9.0.post0
-six==1.17.0
+tkinterdnd2==0.7.0

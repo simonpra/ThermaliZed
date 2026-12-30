@@ -1,15 +1,15 @@
+import logging
 import os
 import sys
-
-# Suppress OpenCV warnings (must be set before cv2 import)
-os.environ.setdefault('OPENCV_LOG_LEVEL', 'FATAL')
 
 import cv2
 import threading
 import time
 import numpy as np
 
-from src.core.device.base import BaseDeviceBackend
+from src.core.device.base import BaseDeviceBackend, CaptureError
+
+logger = logging.getLogger(__name__)
 
 TC001_WIDTH = 256
 TC001_HEIGHT = 384
@@ -24,7 +24,8 @@ MAX_CONSECUTIVE_READ_FAILURES = 60
 def _get_preferred_backends(platform: str | None = None) -> list[int]:
     target = sys.platform if platform is None else platform
     if target == 'win32':
-        return [cv2.CAP_DSHOW, cv2.CAP_MSMF]
+        # DSHOW can ignore CONVERT_RGB=0 and return BGR, which destroys the Y14 data.
+        return [cv2.CAP_MSMF, cv2.CAP_DSHOW]
     if target.startswith('linux'):
         return [cv2.CAP_V4L2]
     return [cv2.CAP_ANY]
@@ -32,6 +33,8 @@ def _get_preferred_backends(platform: str | None = None) -> list[int]:
 
 def _get_preferred_fourccs(platform: str | None = None) -> tuple[str, ...]:
     target = sys.platform if platform is None else platform
+    if target == 'win32':
+        return ('YUY2',)  # Windows has no 'YUYV' format: trying it only repeats the probe
     return ('YUYV', 'YUY2') if target.startswith('linux') else ('YUY2', 'YUYV')
 
 
@@ -69,14 +72,21 @@ def is_tc001_resolution(width: int, height: int) -> bool:
     return width == TC001_WIDTH and height == TC001_HEIGHT
 
 
+def _capture_size(cap) -> tuple[int, int]:
+    return int(round(cap.get(cv2.CAP_PROP_FRAME_WIDTH))), int(round(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+
+
 def _configure_tc001_capture(cap, fourcc: str) -> tuple[int, int]:
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*fourcc))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, TC001_WIDTH)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, TC001_HEIGHT)
+    size = _capture_size(cap)
+    if not is_tc001_resolution(*size):
+        return size  # another camera: skip the remaining settings, each can restart it
     cap.set(cv2.CAP_PROP_FPS, TC001_FPS)
     # Set CONVERT_RGB last so backends don't reset it on mode/FOURCC changes.
     cap.set(cv2.CAP_PROP_CONVERT_RGB, 0)
-    return int(round(cap.get(cv2.CAP_PROP_FRAME_WIDTH))), int(round(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+    return _capture_size(cap)
 
 
 def extract_raw_yuy2_frame(
@@ -115,28 +125,10 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
     """
 
     def __init__(self):
-        self.frame_lock = threading.Lock()
-        self.shared_frame_data = {
-            'latest_frame': None,
-            'width': 0,
-            'height': 0,
-            'stride': 0,
-            'is_planar': False,
-            'timestamp': 0.0,
-        }
-        self.capture_thread = None
-        self.session_active = False
+        super().__init__()
         self.devices: list[str] = []
         self.device_indices: list[int] = []
         self._discovered: list[dict] = []
-
-    def _clear_frame(self):
-        with self.frame_lock:
-            self.shared_frame_data['latest_frame'] = None
-            self.shared_frame_data['width'] = 0
-            self.shared_frame_data['height'] = 0
-            self.shared_frame_data['stride'] = 0
-            self.shared_frame_data['timestamp'] = 0.0
 
     def get_device_names(self) -> list[str]:
         self.devices, self.device_indices, self._discovered = [], [], []
@@ -148,11 +140,11 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
         backends = _get_preferred_backends()
         fourccs = _get_preferred_fourccs()
 
-        for idx, label in candidates:
-            found = False
-            for backend in backends:
-                if found:
-                    break
+        # One full pass per backend: the same index can be another camera in another backend.
+        for backend in backends:
+            if self._discovered:
+                break
+            for idx, label in candidates:
                 for fourcc in fourccs:
                     cap = cv2.VideoCapture(idx, backend)
                     try:
@@ -172,27 +164,11 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
                         self.devices.append(name)
                         self.device_indices.append(idx)
                         self._discovered.append({'index': idx, 'backend': backend, 'fourcc': fourcc, 'name': name})
-                        found = True
                         break
                     finally:
                         cap.release()
 
         return self.devices
-
-    def start(self, device_index: int):
-        if self.session_active:
-            return
-        self._clear_frame()
-        self.session_active = True
-        self.capture_thread = threading.Thread(target=self._capture_loop, args=(device_index,), daemon=True)
-        self.capture_thread.start()
-
-    def stop(self):
-        self.session_active = False
-        if self.capture_thread:
-            self.capture_thread.join(timeout=2.0)
-            self.capture_thread = None
-        self._clear_frame()
 
     def _resolve_target(self, device_index: int) -> tuple[int, int, str]:
         if 0 <= device_index < len(self._discovered):
@@ -201,27 +177,24 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
         real_index = self.device_indices[device_index] if 0 <= device_index < len(self.device_indices) else device_index
         return real_index, _get_preferred_backends()[0], _get_preferred_fourccs()[0]
 
-    def _capture_loop(self, device_index: int):
+    def _capture_loop(self, device_index: int, stop_event: threading.Event) -> None:
         real_index, backend, fourcc = self._resolve_target(device_index)
         cap = cv2.VideoCapture(real_index, backend)
         consecutive_failures = 0
         warned_invalid = False
         try:
             if not cap.isOpened():
-                print(f'[OpenCVBackend] Failed to open device #{real_index} (backend={backend})')
-                return
+                raise CaptureError(f'Cannot open camera #{real_index}: unplugged, in use, or access refused')
             actual_w, actual_h = _configure_tc001_capture(cap, fourcc)
             if not is_tc001_resolution(actual_w, actual_h):
-                print(f'[OpenCVBackend] Unexpected resolution {actual_w}x{actual_h} on device #{real_index}')
-                return
+                raise CaptureError(f'Unexpected resolution {actual_w}x{actual_h} on camera #{real_index}')
 
-            while self.session_active and cap.isOpened():
+            while not stop_event.is_set():
                 ret, frame = cap.read()
                 if not ret:
                     consecutive_failures += 1
-                    if consecutive_failures >= MAX_CONSECUTIVE_READ_FAILURES:
-                        print(f'[OpenCVBackend] Stopping after {consecutive_failures} read failures on #{real_index}')
-                        break
+                    if consecutive_failures >= MAX_CONSECUTIVE_READ_FAILURES or not cap.isOpened():
+                        raise CaptureError('The camera stopped responding (unplugged?)')
                     time.sleep(0.01)
                     continue
 
@@ -229,29 +202,11 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
                 extracted = extract_raw_yuy2_frame(frame, actual_w, actual_h)
                 if extracted is None:
                     if not warned_invalid:
-                        print(f'[OpenCVBackend] Dropping invalid frame (shape={getattr(frame, "shape", None)}, dtype={getattr(frame, "dtype", None)}) on #{real_index}')
+                        logger.warning('Dropping invalid frames (shape=%s, dtype=%s) on #%s', getattr(frame, "shape", None), getattr(frame, "dtype", None), real_index)
                         warned_invalid = True
                     continue
 
                 raw_flat, stride = extracted
-                with self.frame_lock:
-                    self.shared_frame_data['latest_frame'] = raw_flat
-                    self.shared_frame_data['width'] = actual_w
-                    self.shared_frame_data['height'] = actual_h
-                    self.shared_frame_data['stride'] = stride
-                    self.shared_frame_data['timestamp'] = time.time()
+                self._publish_frame(stop_event, raw_flat, actual_w, actual_h, stride)
         finally:
             cap.release()
-            self.session_active = False
-
-    def get_latest_frame(self) -> dict | None:
-        with self.frame_lock:
-            if self.shared_frame_data['latest_frame'] is None:
-                return None
-            return {
-                'frame': self.shared_frame_data['latest_frame'],
-                'width': self.shared_frame_data['width'],
-                'height': self.shared_frame_data['height'],
-                'stride': self.shared_frame_data['stride'],
-                'timestamp': self.shared_frame_data['timestamp'],
-            }

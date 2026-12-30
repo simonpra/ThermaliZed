@@ -94,7 +94,8 @@ Camera/File → CALIBRATION_PIPELINE → RAW_FRAME_PIPELINE → Normalization/Co
 | `CAMERA_STATE_CHANGED` | publish | `bool` (`True` on connect, `False` on disconnect) |
 | `STOP_PLAYBACK_REQUEST` | publish | `None` (stops active `.trv` playback synchronously before loading a snapshot or resuming live) |
 | `PLAYBACK_STOPPED` | publish | `None` (broadcast after `RecordingPlayer` stops and playback state is cleared) |
-| `LOAD_RECORDING_REQUEST` | publish | `None` (menu/shortcut trigger to open the `.trv` file picker) |
+| `LOAD_SNAPSHOT_REQUEST` | publish | path (`str`) to open, or `None` for the file picker |
+| `LOAD_RECORDING_REQUEST` | publish | path (`str`) of the `.trv` to play, or `None` for the file picker |
 | `TOGGLE_RECORDING_REQUEST` | publish | `None` (menu/shortcut trigger to start or stop `.trv` recording) |
 | `TOGGLE_PLAYBACK_PAUSE_REQUEST` | publish | `None` (`Space` shortcut trigger to play/pause active `.trv` playback) |
 | `RECORDING_STATE_CHANGED` | publish | `bool` (`True` when recording starts, `False` on every stop path; syncs menu label) |
@@ -346,7 +347,7 @@ class PluginClass(SystemComponent):
 - `EventBus.publish()` and `EventBus.pipeline()` execute callbacks **synchronously** on the calling thread.
 - `TickEngine` uses `canvas.after()` — callbacks run on the main Tkinter thread ✓.
 - Do not call `canvas.*` methods from background threads or `threading.Thread` callbacks.
-- From a worker thread, marshal events to the main thread: `root.after(0, context.event_bus.publish, 'LOG_MESSAGE', msg)` (guard with `except (RuntimeError, tk.TclError)`).
+- From a worker thread, marshal events to the main thread: `context.post('LOG_MESSAGE', msg)`. Do not call `root.after` from a worker: it is a Tk call, and it stalls when the main thread is waiting in `join()`.
 - A worker may assign `context.state['frozen_frame_data']` (single atomic dict assignment, as `RecordingPlayer` does) but must never touch widgets.
 - Threads must be stopped **and joined** in `on_unload` (`stop_recording()`, `stop_playback()`).
 - `EventBus` iterates over a copy of the listener list, so a callback can safely unsubscribe during dispatch.
@@ -383,7 +384,7 @@ Always use `src.utils.functions.to_degrees_c(raw)` and `to_raw(celsius)` — nev
 
 ## 10. Testing Plugins
 
-Always run tests with the project virtual environment (`.venv/bin/python`), which has `PIL`, `cv2`, and `numpy` installed:
+Always run tests with the project virtual environment (`.venv/bin/python`, or `.venv\Scripts\python.exe` on Windows), which has `PIL`, `cv2`, and `numpy` installed:
 
 ```bash
 # Single test file
@@ -438,9 +439,10 @@ context.event_bus.publish("HUD_DRAW", {
 | Indexing `raw_16bit[sx, sy]` | Use `raw_16bit[sy, sx]` (row first, then column) |
 | Calling `hud.clear()` when using two independent layers | Use `hud.clear(layer=N)` to target only one layer |
 | Binding canvas mouse events without `add="+"` | Always pass `add="+"` and respect `context.state['canvas_interaction_owner']` |
-| Canvas calls from a background thread | Always use `canvas.after(0, fn)` to marshal to the main thread |
-| Treating any `frozen_frame_data` as a snapshot | Check `frozen.get('source')` (`'playback'` for recordings; absent for snapshots) |
+| Canvas calls from a background thread | Use `context.post(event, data)` and draw from the event's subscriber |
+| Treating any `frozen_frame_data` as a snapshot | Check `frozen.get('source')` (`'playback'` for recordings, `'import'` for CSV/Excel files, absent for `.npz` snapshots) |
 | Processing / recording `0x8000` frames | They are sensor calibration placeholders; skip them (the recorder does) |
+| Setting `OPENCV_*` environment variables in a module | Set them at the top of `main.py`: OpenCV reads them once, when the first module imports `cv2` |
 | Running tests with system `python3` (missing `PIL`/`cv2`) | Use `.venv/bin/python -m unittest discover -s tests` |
 
 ---

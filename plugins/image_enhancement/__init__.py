@@ -7,6 +7,8 @@ import numpy as np
 
 from src.core.plugin_base import SystemComponent
 from src.core.components.controls.base import BaseControlFrame
+from src.gui.components import Button
+from src.utils.constants import DEFAULT_PARAMS
 
 
 class ImageEnhancementFrame(BaseControlFrame):
@@ -43,6 +45,17 @@ class ImageEnhancementFrame(BaseControlFrame):
         self.blur_var = tk.IntVar(value=self.params.get('blur', 0))
         self.add_label_slider(row, "Blur Radius:", self.blur_var, 0, 10, 1.0, self._on_blur_changed, inline=True, label_width=16)
         row += 1
+
+        Button(
+            self, text="Reset to Defaults", variant="secondary", command=self._on_reset
+        ).grid(row=row, column=0, sticky=tk.EW, pady=(6, 0))
+
+    def _on_reset(self):
+        for name, variable in (
+            ('alpha', self.alpha_var), ('gamma', self.gamma_var), ('blur', self.blur_var)
+        ):
+            variable.set(DEFAULT_PARAMS[name])
+            self.params[name] = DEFAULT_PARAMS[name]
 
     def _on_alpha_changed(self, _event=None):
         self.params['alpha'] = round(float(self.alpha_var.get()), 1)

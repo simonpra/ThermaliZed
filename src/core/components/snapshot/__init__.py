@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import filedialog
+import csv
 import numpy as np
 import os
 import time
@@ -8,6 +9,98 @@ from src.core.plugin_base import SystemComponent
 from src.core.components.snapshot.png_export import render_export_image
 from src.gui.components import CardFrame, Button, Checkbox, Frame
 from src.gui.theme import SIDEBAR_PALETTE
+
+# Temperatures a uint16 raw value can hold: raw = (T + 273.15) * 64
+MIN_TEMP_C = -273.15
+MAX_TEMP_C = 65535 / 64.0 - 273.15
+
+
+def _to_float(value, decimal_comma=False):
+    """Return a cell as a float (``'°C'`` suffix allowed), or ``NaN``."""
+    if isinstance(value, str):
+        value = value.replace('°C', '').strip()
+        if decimal_comma:
+            value = value.replace(',', '.')
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def cells_to_array(rows, decimal_comma=False):
+    """Convert rows of cells to a 2D float array, ``NaN`` where unreadable."""
+    width = max((len(row) for row in rows), default=0)
+    data = np.full((len(rows), width), np.nan)
+    for y, row in enumerate(rows):
+        data[y, :len(row)] = [_to_float(value, decimal_comma) for value in row]
+    return data
+
+
+def parse_csv_text(text):
+    """Parse CSV text into a 2D float array, ``NaN`` where unreadable.
+
+    The separator is ``;``, tab or ``,``, looked for in the whole text. With
+    ``;`` or tab, numbers may use a decimal comma or a decimal point.
+    """
+    lines = text.lstrip('\ufeff').splitlines()
+    stripped = [line.strip() for line in lines]
+    separator = next(
+        (sep for sep in (';', '\t') if any(sep in line for line in stripped)), ','
+    )
+    rows = [row for row in csv.reader(lines, delimiter=separator)
+            if any(cell.strip() for cell in row)]
+    # Trailing separators would otherwise add empty columns to the image.
+    for row in rows:
+        while row and not row[-1].strip():
+            row.pop()
+    return cells_to_array(rows, decimal_comma=separator != ',')
+
+
+def read_xlsx(filepath):
+    """Read the first sheet into a 2D float array, ``NaN`` where unreadable."""
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(filepath, read_only=True, data_only=True)
+    try:
+        sheet = workbook.worksheets[0]
+        sheet.reset_dimensions()  # some programs write a wrong size in the file
+        rows = [list(row) for row in sheet.iter_rows(values_only=True)]
+    finally:
+        workbook.close()
+    # Formatted but empty cells at the end would otherwise enlarge the image.
+    for row in rows:
+        while row and row[-1] in (None, ''):
+            row.pop()
+    while rows and not rows[-1]:
+        rows.pop()
+    return cells_to_array(rows)
+
+
+def clean_temperatures(data):
+    """Make a float array of °C (``NaN`` = unreadable) safe to pack as raw counts.
+
+    Values out of the sensor range are clipped and unreadable cells become the
+    frame minimum. Returns ``(array, note)``, ``note`` describing what changed
+    (empty if nothing did). Raises ``ValueError`` if no cell is numeric.
+    """
+    unreadable = ~np.isfinite(data)
+    if unreadable.all():
+        raise ValueError("no numeric values found")
+
+    out_of_range = ~unreadable & ((data < MIN_TEMP_C) | (data > MAX_TEMP_C))
+    data = np.clip(data, MIN_TEMP_C, MAX_TEMP_C)
+    data[unreadable] = data[~unreadable].min()
+
+    notes = []
+    if unreadable.any():
+        notes.append(f"{unreadable.sum()} unreadable cell(s) set to the frame minimum")
+    if out_of_range.any():
+        notes.append(
+            f"{out_of_range.sum()} value(s) clipped to "
+            f"{MIN_TEMP_C}..{MAX_TEMP_C:.1f} °C"
+        )
+    return data, f" ({'; '.join(notes)})" if notes else ""
+
 
 class SnapshotFrame(CardFrame):
     """
@@ -158,8 +251,11 @@ class SnapshotFrame(CardFrame):
     def _on_save_request(self, data=None):
         self._take_snapshot()
         
-    def _on_load_request(self, data=None):
-        self._load_snapshot()
+    def _on_load_request(self, filepath=None):
+        if filepath:
+            self._load_file(filepath)
+        else:
+            self._load_snapshot()
 
     def _on_save_png_request(self, data=None):
         self._save_png()
@@ -208,7 +304,9 @@ class SnapshotFrame(CardFrame):
                 self.context.event_bus.publish('LOG_MESSAGE', f"Failed to save PNG: {e}")
 
     def _take_snapshot(self):
-        if not self.last_frame_data:
+        # Keep the clicked frame: the event loop keeps running while the dialog is open.
+        frame = self.last_frame_data
+        if not frame:
             self.context.event_bus.publish('LOG_MESSAGE', "Error: No frame data available to snapshot.")
             return
 
@@ -230,10 +328,11 @@ class SnapshotFrame(CardFrame):
                 # Save the raw data and metadata
                 np.savez_compressed(
                     filepath,
-                    frame=self.last_frame_data['frame'],
-                    width=self.last_frame_data['width'],
-                    height=self.last_frame_data['height'],
-                    stride=self.last_frame_data['stride']
+                    frame=frame['frame'],
+                    width=frame['width'],
+                    height=frame['height'],
+                    stride=frame['stride'],
+                    timestamp=frame.get('recorded_timestamp', frame['timestamp']),
                 )
                 self.context.event_bus.publish('LOG_MESSAGE', f"Snapshot saved to: {os.path.basename(filepath)}")
             except Exception as e:
@@ -248,23 +347,24 @@ class SnapshotFrame(CardFrame):
             initialdir=initial_dir,
             title="Load Snapshot",
             filetypes=(
-                ("All Supported Files", "*.npz *.csv *.xlsx *.xls"),
+                ("All Supported Files", "*.npz *.csv *.xlsx"),
                 ("Numpy Zipped Files", "*.npz"),
                 ("CSV Files", "*.csv"),
-                ("Excel Files", "*.xlsx *.xls"),
+                ("Excel Files", "*.xlsx"),
                 ("All Files", "*.*")
             )
         )
 
-        if not filepath:
-            return
+        if filepath:
+            self._load_file(filepath)
 
+    def _load_file(self, filepath):
         ext = os.path.splitext(filepath)[1].lower()
         if ext == '.npz':
             self._load_npz(filepath)
         elif ext == '.csv':
             self._load_csv(filepath)
-        elif ext in ['.xlsx', '.xls']:
+        elif ext == '.xlsx':
             self._load_excel(filepath)
         else:
             self.context.event_bus.publish('LOG_MESSAGE', f"Unsupported file type: {ext}")
@@ -272,49 +372,34 @@ class SnapshotFrame(CardFrame):
     def _load_npz(self, filepath):
         """Load a compressed ``.npz`` snapshot and freeze it as the active frame."""
         try:
-            data = np.load(filepath)
-            frozen_data = {
-                'frame': data['frame'],
-                'width': int(data['width']),
-                'height': int(data['height']),
-                'stride': int(data['stride']),
-                'timestamp': time.time()
-            }
-            
+            with np.load(filepath) as data:
+                frozen_data = {
+                    'frame': data['frame'],
+                    'width': int(data['width']),
+                    'height': int(data['height']),
+                    'stride': int(data['stride']),
+                    # Load time: the renderer uses it to detect new frames.
+                    'timestamp': time.time()
+                }
+                if 'timestamp' in data.files:
+                    frozen_data['recorded_timestamp'] = float(data['timestamp'])
+
+            size = frozen_data['frame'].size
+            expected = frozen_data['height'] * frozen_data['stride']
+            if size != expected:
+                self.context.event_bus.publish(
+                    'LOG_MESSAGE',
+                    f"Failed to load snapshot: frame has {size} bytes, "
+                    f"expected {expected} (height x stride).",
+                )
+                return
+
             self._apply_loaded_snapshot(
                 frozen_data, f"Loaded snapshot: {os.path.basename(filepath)}"
             )
             
         except Exception as e:
             self.context.event_bus.publish('LOG_MESSAGE', f"Failed to load snapshot: {e}")
-
-    def _clean_and_convert_data(self, df):
-        """Convert a DataFrame of numeric or ``'°C'``-suffixed values to a float array.
-
-        Unparseable entries become ``NaN`` and are replaced with the frame minimum
-        (defaulting to ``10.0`` °C if all values are ``NaN``).
-        """
-        def clean_and_convert(value):
-            if isinstance(value, str):
-                try:
-                    return float(value.replace('°C', '').strip())
-                except ValueError:
-                    return np.nan
-            elif isinstance(value, (int, float)):
-                return float(value)
-            else:
-                return np.nan
-
-        if hasattr(df, 'map'):
-            data = df.map(clean_and_convert).to_numpy()
-        else:
-            data = df.applymap(clean_and_convert).to_numpy()
-
-        min_val = np.nanmin(data)
-        if np.isnan(min_val):
-            min_val = 10.0
-        data = np.nan_to_num(data, nan=min_val)
-        return data
 
     def _create_raw_buffer(self, temperature_celsius_2d):
         """Pack a 2D Celsius array into a synthetic TC001 dual-half YUY2 frame dict.
@@ -342,47 +427,35 @@ class SnapshotFrame(CardFrame):
             'width': width,
             'height': height,
             'stride': stride,
-            'timestamp': time.time()
+            'timestamp': time.time(),
+            # Already final temperatures: must not be spatially calibrated.
+            'source': 'import',
         }
 
     def _load_csv(self, filepath):
         try:
-            import pandas as pd
-        except ImportError:
-            self.context.event_bus.publish('LOG_MESSAGE', "Error: pandas is required to load CSV files.")
-            return
-
-        try:
-            df = pd.read_csv(filepath, header=None)
-            data = self._clean_and_convert_data(df)
+            with open(filepath, encoding='utf-8-sig', newline='') as fh:
+                data = parse_csv_text(fh.read())
+            data, note = clean_temperatures(data)
             frozen_data = self._create_raw_buffer(data)
             
             self._apply_loaded_snapshot(
-                frozen_data, f"Loaded CSV snapshot: {os.path.basename(filepath)}"
+                frozen_data, f"Loaded CSV snapshot: {os.path.basename(filepath)}{note}"
             )
         except Exception as e:
             self.context.event_bus.publish('LOG_MESSAGE', f"Failed to load CSV: {e}")
 
     def _load_excel(self, filepath):
         try:
-            import pandas as pd
-        except ImportError:
-            self.context.event_bus.publish('LOG_MESSAGE', "Error: pandas and openpyxl are required to load Excel files.")
-            return
-
-        try:
-            import openpyxl
-        except ImportError:
-             self.context.event_bus.publish('LOG_MESSAGE', "Error: openpyxl is required to load .xlsx files.")
-             return
-
-        try:
-            df = pd.read_excel(filepath, header=None)
-            data = self._clean_and_convert_data(df)
+            data, note = clean_temperatures(read_xlsx(filepath))
             frozen_data = self._create_raw_buffer(data)
-            
+
             self._apply_loaded_snapshot(
-                frozen_data, f"Loaded Excel snapshot: {os.path.basename(filepath)}"
+                frozen_data, f"Loaded Excel snapshot: {os.path.basename(filepath)}{note}"
+            )
+        except ImportError:
+            self.context.event_bus.publish(
+                'LOG_MESSAGE', "Error: openpyxl is required to load .xlsx files."
             )
         except Exception as e:
             self.context.event_bus.publish('LOG_MESSAGE', f"Failed to load Excel: {e}")

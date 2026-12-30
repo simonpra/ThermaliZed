@@ -50,3 +50,8 @@ def get_user_data_dir(*, ensure_exists: bool = False) -> str:
     if ensure_exists:
         os.makedirs(path, exist_ok=True)
     return path
+
+
+def get_user_plugins_dir() -> str:
+    """Return the folder where users can put their own plugins (it may not exist yet)."""
+    return os.path.join(get_user_data_dir(), "plugins")

@@ -238,9 +238,7 @@ class GradientOverlay(CanvasOverlay):
         params = self._context.state.get('params', {})
         self._gamma = float(params.get('gamma', 1.0))
         self._alpha = float(params.get('alpha', 1.0))
-
-        if self.visible:
-            self._update_canvas_image()
+        # No redraw here: the renderer publishes HUD_DRAW right after this.
 
     def _on_hud_draw(self, hud_context: dict) -> None:
         rendered_rgb = hud_context.get('rendered_rgb')

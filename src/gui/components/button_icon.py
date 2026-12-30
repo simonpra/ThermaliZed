@@ -1,5 +1,8 @@
+import logging
 import sys
 import tkinter as tk
+
+logger = logging.getLogger(__name__)
 
 # Custom SVG paths (Font Awesome style) with Unicode fallbacks for Tk < 9.0
 ICONS = {
@@ -114,4 +117,4 @@ class ButtonIcon(tk.Label):
             self.config(image="", text=fallback_text, fg=self.color, font=fallback_font)
             if not _svg_warning_logged:
                 _svg_warning_logged = True
-                print(f"SVG load error (using Unicode fallback on Tk {tk.TkVersion}): {e}")
+                logger.warning("SVG load failed, using text icons on Tk %s: %s", tk.TkVersion, e)

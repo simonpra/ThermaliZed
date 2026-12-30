@@ -18,8 +18,11 @@ Typical usage
 """
 from __future__ import annotations
 
+import logging
 import tkinter as tk
 from typing import Callable, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class TickEngine:
@@ -122,8 +125,8 @@ class TickEngine:
             for cb in self._callbacks:
                 try:
                     cb()
-                except Exception as exc:
-                    print(f"[TickEngine] callback raised: {exc}")
+                except Exception:
+                    logger.exception("Tick callback %r failed", cb)
             self._dirty = False
 
         if self._running:

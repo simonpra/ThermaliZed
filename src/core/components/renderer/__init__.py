@@ -25,6 +25,7 @@ class ThermalViewFrame(ttk.Frame):
         
         self._image_id = None
         self._photo_image = None
+        self._calibrating_id = None
         self._last_raw = None
 
         self.current_width = 1
@@ -38,6 +39,30 @@ class ThermalViewFrame(ttk.Frame):
     def on_resize(self, event):
         self.current_width = max(event.width, 1)
         self.current_height = max(event.height, 1)
+        if self._calibrating_id is not None:
+            self.canvas.coords(self._calibrating_id,
+                               self.current_width//2, self.current_height//2)
+
+    def show_calibrating(self):
+        """Replace the thermal image with a notice while the sensor calibrates."""
+        if self._calibrating_id is not None:
+            return
+        if self._image_id is not None:
+            self.canvas.itemconfig(self._image_id, state=tk.HIDDEN)
+        self._calibrating_id = self.canvas.create_text(
+            self.current_width//2, self.current_height//2,
+            text="Sensor calibrating...", fill="white",
+            font=("Helvetica", 14), anchor=tk.CENTER,
+        )
+
+    def hide_calibrating(self):
+        """Remove the calibration notice and show the image again."""
+        if self._calibrating_id is None:
+            return
+        self.canvas.delete(self._calibrating_id)
+        self._calibrating_id = None
+        if self._image_id is not None:
+            self.canvas.itemconfig(self._image_id, state=tk.NORMAL)
 
     def _cache_raw(self, data, raw):
         """IMAGE_PIPELINE subscriber — caches the raw payload.
@@ -91,10 +116,14 @@ class ThermalViewFrame(ttk.Frame):
             frame_data['stride'],
             params_processor,
             event_bus=self.context.event_bus,
+            apply_calibration=frame_data.get('source') != 'import',
         )
         
         if heatmap is None:
+            if debug_info.get('frame_status') == 'calibrating':
+                self.show_calibrating()
             return
+        self.hide_calibrating()
             
         # --- FPS Calculation ---
         current_time = time.time()
@@ -153,8 +182,13 @@ class ThermalViewFrame(ttk.Frame):
             rgb_image = cv2.resize(rgb_image, (new_w, new_h), interpolation=cv2.INTER_NEAREST)
             
         pil_img = Image.fromarray(rgb_image)
-        self._photo_image = ImageTk.PhotoImage(image=pil_img)
-        
+        # Pasting into the existing PhotoImage is much cheaper than a new one.
+        photo = self._photo_image
+        if photo is None or (photo.width(), photo.height()) != pil_img.size:
+            self._photo_image = ImageTk.PhotoImage(image=pil_img)
+        else:
+            photo.paste(pil_img)
+
         if self._image_id is None:
             self._image_id = self.canvas.create_image(
                 self.current_width//2, self.current_height//2, 
@@ -163,7 +197,8 @@ class ThermalViewFrame(ttk.Frame):
             )
         else:
             self.canvas.coords(self._image_id, self.current_width//2, self.current_height//2)
-            self.canvas.itemconfig(self._image_id, image=self._photo_image)
+            if self._photo_image is not photo:
+                self.canvas.itemconfig(self._image_id, image=self._photo_image)
 
         # Fire HUD_DRAW *after* the image is in its final position so
         # overlay plugins can use the built-in sensor coordinate mapping.
@@ -191,10 +226,17 @@ class PluginClass(SystemComponent):
         self.context.event_bus.subscribe('FRAME_READY', self._handle_frame)
         # Cache the raw pipeline payload so we can forward it via HUD_DRAW
         self.context.event_bus.subscribe('IMAGE_PIPELINE', self._cache_raw)
+        self.context.event_bus.subscribe('CAMERA_STATE_CHANGED', self._on_camera_state)
 
     def on_unload(self, context):
         context.event_bus.unsubscribe('FRAME_READY', self._handle_frame)
         context.event_bus.unsubscribe('IMAGE_PIPELINE', self._cache_raw)
+        context.event_bus.unsubscribe('CAMERA_STATE_CHANGED', self._on_camera_state)
+
+    def _on_camera_state(self, connected):
+        # A camera unplugged mid-calibration never sends the real frame.
+        if not connected and self.view:
+            self.view.hide_calibrating()
 
     def _cache_raw(self, data, raw):
         if self.view:

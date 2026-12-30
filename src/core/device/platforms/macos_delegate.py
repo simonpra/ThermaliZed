@@ -3,9 +3,9 @@ from Foundation import NSObject
 import CoreMedia as CM
 from Quartz import CoreVideo as CV # Import via Quartz
 import numpy as np
-import ctypes
-import traceback
-import time
+import logging
+
+logger = logging.getLogger(__name__)
 
 # Utility function to decode FourCC codes
 def decode_fourcc(cc):
@@ -22,18 +22,15 @@ class FrameDelegate(NSObject):
     """
     AVFoundation delegate that receives raw video buffers on a separate thread.
     
-    It copies the raw buffer and its metadata (dimensions, stride) into a
-    shared dictionary protected by a lock for synchronization with the main thread.
+    It copies the raw buffer and passes it, with its dimensions and stride, to a
+    callback ``on_frame(frame, width, height, stride)``.
     """
-    # Custom initializer to inject the lock and shared data reference
-    @objc.signature(b'@@:@@')
-    def initWithLock_Data_(self, lock, shared_data):
+    @objc.signature(b'@@:@')
+    def initWithCallback_(self, on_frame):
         self = objc.super(FrameDelegate, self).init()
         if self is None: return None
-        self.lock = lock
-        self.shared_data = shared_data
+        self.on_frame = on_frame
         self.frame_count_delegate = 0
-        print("[Delegate] FrameDelegate initialized.")
         return self
 
     # Method called automatically by AVFoundation for each frame received
@@ -52,7 +49,7 @@ class FrameDelegate(NSObject):
             err = CV.CVPixelBufferLockBaseAddress(pixelBuffer, flags)
             if err != 0:
                 # kCVReturnSuccess = 0
-                print(f"[Delegate] Error: LockBaseAddress failed (code {err})")
+                logger.error("LockBaseAddress failed (code %s)", err)
                 # Try to unlock even if the lock failed (safeguard)
                 CV.CVPixelBufferUnlockBaseAddress(pixelBuffer, flags)
                 return
@@ -67,19 +64,13 @@ class FrameDelegate(NSObject):
 
                 # Display debug information for the first frame only
                 if self.frame_count_delegate == 1:
-                    print("-" * 30)
-                    print(f"[Delegate] Info Frame 1:")
-                    print(f"  Is Planar: {is_planar}")
-                    print(f"  Dimensions (WxH): {width}x{height}")
-                    print(f"  Pixel Format (Code): {pixelFormatCode}")
-                    print(f"  Pixel Format (FourCC): '{decode_fourcc(pixelFormatCode)}'")
-                    print(f"  Bytes Per Row (Stride): {bytesPerRow}")
-                    print("-" * 30)
+                    logger.info("First frame: %sx%s, stride %s, format %s (%r), planar=%s",
+                                width, height, bytesPerRow, pixelFormatCode,
+                                decode_fourcc(pixelFormatCode), is_planar)
 
                 # If planar, this logic is currently not meant to fully copy it
                 if is_planar:
-                     if self.frame_count_delegate % 100 == 1: # Log less frequently
-                          print("[Delegate] WARNING: Planar format detected but not supported for complete copy.")
+                     logger.warning("Planar pixel format is not supported")
                      # Could copy the Y plane but defaulting to None for now
                      frame_to_pass = None
                 # If packed (expected behavior)
@@ -87,7 +78,7 @@ class FrameDelegate(NSObject):
                     # Access the memory buffer directly using the discovered .as_buffer() method
                     baseAddress_varlist = CV.CVPixelBufferGetBaseAddress(pixelBuffer)
                     if not baseAddress_varlist:
-                        print("[Delegate] Error: GetBaseAddress returned None/empty.")
+                        logger.error("GetBaseAddress returned nothing")
                         return # Unlocks in finally block
 
                     buffer_size = bytesPerRow * height # Total byte size
@@ -96,27 +87,20 @@ class FrameDelegate(NSObject):
                         buffer_bytes = baseAddress_varlist.as_buffer(buffer_size)
                         # Create a NumPy array from bytes (creates a hard copy)
                         frame_to_pass = np.frombuffer(buffer_bytes, dtype=np.uint8).copy()
-                    except Exception as buffer_access_error:
-                        print(f"[Delegate] Error: Access/Conversion via as_buffer failed: {buffer_access_error}")
+                    except Exception:
+                        logger.exception("Could not read the pixel buffer")
                         frame_to_pass = None
 
 
                 # Update shared data if the copy was successful
                 if frame_to_pass is not None and frame_to_pass.size == buffer_size:
-                    with self.lock:
-                        self.shared_data['latest_frame'] = frame_to_pass # Provide the flat uint8 numpy copy
-                        self.shared_data['width'] = width       # e.g.: 256
-                        self.shared_data['height'] = height     # e.g.: 384
-                        self.shared_data['stride'] = bytesPerRow # e.g.: 512
-                        self.shared_data['is_planar'] = is_planar # e.g.: False
-                        self.shared_data['timestamp'] = time.time() # Add a timestamp
+                    self.on_frame(frame_to_pass, width, height, bytesPerRow)
                 elif frame_to_pass is not None:
-                    print(f"[Delegate] WARNING: Copied buffer size ({frame_to_pass.size}) != expected size ({buffer_size})")
+                    logger.warning("Copied buffer size (%s) != expected (%s)", frame_to_pass.size, buffer_size)
 
             finally:
                 # Always unlock the buffer!
                 CV.CVPixelBufferUnlockBaseAddress(pixelBuffer, flags)
 
-        except Exception as outer_err:
-            print(f"[Delegate] Outer Error: {outer_err}")
-            traceback.print_exc()
+        except Exception:
+            logger.exception("Frame callback failed")

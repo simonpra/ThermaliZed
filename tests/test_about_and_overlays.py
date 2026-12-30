@@ -88,7 +88,7 @@ class TestAboutAndOverlays(unittest.TestCase):
             self.root.destroy()
 
     def test_about_dialog_light_and_dark_themes(self):
-        expected_deps = ("Python:", "Tk:", "OpenCV:", "NumPy:", "Pillow:", "pandas:", "openpyxl:")
+        expected_deps = ("Python:", "Tk:", "OpenCV:", "NumPy:", "Pillow:", "openpyxl:")
         for mode in ("light", "dark"):
             with self.subTest(mode=mode):
                 apply_theme(self.root, mode=mode)
@@ -112,7 +112,7 @@ class TestAboutAndOverlays(unittest.TestCase):
         real_import = builtins.__import__
 
         def fake_import(name, globals=None, locals=None, fromlist=(), level=0):
-            if name in ("pandas", "openpyxl"):
+            if name == "openpyxl":
                 raise ImportError(f"Blocked {name}")
             return real_import(name, globals, locals, fromlist, level)
 
@@ -121,7 +121,7 @@ class TestAboutAndOverlays(unittest.TestCase):
             try:
                 self.root.update_idletasks()
                 texts = _collect_texts(win)
-                self.assertGreaterEqual(texts.count("Not installed"), 2)
+                self.assertEqual(texts.count("Not installed"), 1)
             finally:
                 if win.winfo_exists():
                     win.destroy()

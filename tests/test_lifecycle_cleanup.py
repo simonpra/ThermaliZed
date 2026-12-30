@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import tkinter as tk
 import unittest
 from types import SimpleNamespace
@@ -20,6 +21,7 @@ from src.gui.app import ThermalApp
 from src.gui.theme import apply_theme
 from src.utils.constants import DEFAULT_PARAMS
 from src.utils.hud import LAYER_INTERACTION
+from tests._isolation import use_temp_data_dir
 
 
 def _has_tk_display() -> bool:
@@ -115,6 +117,33 @@ class TestAppContextStop(unittest.TestCase):
         self.assertEqual(fake_root.scheduled, {})
         fake_camera.get_latest_frame.assert_not_called()
 
+    def _make_context(self, root):
+        with patch('src.core.app_context.ThermalDeviceManager', return_value=MagicMock()), \
+             patch.object(AppContext, '_load_core_components'), \
+             patch.object(AppContext, '_load_external_plugins'):
+            return AppContext(root)
+
+    def test_posted_events_are_delivered_by_the_main_loop_in_order(self):
+        ctx = self._make_context(_FakeRoot())
+        received = []
+        ctx.event_bus.subscribe('LOG_MESSAGE', lambda m: received.append((m, threading.current_thread())))
+        worker = threading.Thread(target=lambda: [ctx.post('LOG_MESSAGE', i) for i in range(3)])
+        worker.start()
+        worker.join()
+        self.assertEqual(received, [])
+        ctx._update_loop()
+        self.assertEqual(received, [(i, threading.main_thread()) for i in range(3)])
+
+    def test_loop_delay_absorbs_processing_time(self):
+        root = _FakeRoot()
+        ctx = self._make_context(root)
+        ctx._next_tick = 100.0
+        with patch('src.core.app_context.time.monotonic', return_value=100.020):
+            self.assertEqual(ctx._next_delay_ms(), 13)   # 33 ms period, 20 ms already spent
+        with patch('src.core.app_context.time.monotonic', return_value=105.0):
+            self.assertEqual(ctx._next_delay_ms(), 5)    # late: catch up without a burst
+        self.assertAlmostEqual(ctx._next_tick, 105.0)
+
     def test_stop_tolerates_tcl_error_on_after_cancel(self):
         fake_root = _FakeRoot()
         fake_camera = MagicMock()
@@ -152,7 +181,7 @@ class TestPluginLifecycleCleanup(unittest.TestCase):
         plugin = RendererPlugin()
         plugin.on_load(context)
         plugin.get_ui(self.root, 'main_content')
-        self.assertEqual(_total_listeners(context.event_bus), 2)
+        self.assertEqual(_total_listeners(context.event_bus), 3)
 
         plugin.on_unload(context)
         self.assertEqual(_total_listeners(context.event_bus), 0)
@@ -233,7 +262,8 @@ class TestPluginLifecycleCleanup(unittest.TestCase):
         self.assertEqual(_total_listeners(context.event_bus), 0)
 
     def test_thermal_app_closing_stops_context_and_clears_all_listeners(self):
-        app = ThermalApp()
+        use_temp_data_dir(self)
+        app = ThermalApp(simulate=True)
         closed = False
         try:
             app.withdraw()

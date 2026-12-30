@@ -12,7 +12,22 @@ The application interface is divided into three distinct zones, each serving a s
 
 ## Core Concepts
 
-All plugins reside in the `plugins/` directory and are dynamically discovered by the application on startup.
+Plugins are discovered on startup in two places:
+
+- **Shipped plugins**: the `plugins/` folder of the source code, included in the packaged app.
+- **Your plugins**: the `plugins` folder inside the user data folder. The app creates it on first launch, and it works the same from source and in the packaged app:
+  - **macOS**: `~/Library/Application Support/ThermaliZed/plugins`
+  - **Windows**: `%APPDATA%\ThermaliZed\plugins`
+  - **Linux**: `~/.config/thermalized/plugins`
+
+To install a plugin, copy its folder there and restart the app. Notes:
+
+- If your folder has the same name as a shipped plugin, the shipped one is used and a message appears in the console. Rename yours.
+- Use relative imports between the files of a plugin (`from .helper import x`).
+- The packaged app has the Python standard library, `numpy`, `cv2`, `PIL`, `openpyxl` and ThermaliZed's own `src` modules. Other packages are not available: run from source if you need them.
+
+> [!WARNING]
+> A plugin is ordinary Python code with full access to your files and account. Only install plugins you trust.
 
 To be recognized, each plugin folder must contain an `__init__.py` file that defines a class named exactly **`PluginClass`**, inheriting from `SystemComponent` (`src.core.plugin_base`).
 
@@ -32,6 +47,19 @@ Every plugin interacts with the application through three primary lifecycle hook
 > `PluginClass` also supports two optional class attributes:
 > - `ui_order = 0` — controls vertical ordering in the left sidebar (lower values mount higher; e.g., `calibration` uses `100` to sit at the bottom).
 > - `enabled = True` — set to `False` to prevent `AppContext` from loading the plugin without deleting its folder.
+
+If `on_load` or `get_ui` raises, the plugin is unloaded and the app starts without it. The error and its traceback are in the log file (`logs/thermalized.log` in the user data folder).
+
+### API Stability
+
+ThermaliZed is pre-release software, so the plugin API can still change between versions. Changes are listed in `CHANGELOG.md`.
+
+| Status | Parts |
+| :--- | :--- |
+| **Stable**: not expected to change | `SystemComponent` hooks, `ui_order`, `enabled`; `event_bus.publish` / `subscribe` / `unsubscribe` / `pipeline`; `context.post`; the events and pipelines listed in this guide; `HUDEngine` `draw_sensor_*`, `clear` and `set_sensor_mapping` |
+| **Experimental**: can change at any time | `src.gui` widgets and theme names, `context.state` keys not listed in this guide, services other than `camera`, the calibration and recorder internals, anything starting with `_` |
+
+From a worker thread, use `context.post(event, data)`. `event_bus.publish` and Tkinter calls are only safe on the main thread.
 
 ### Minimal Plugin Example
 
@@ -101,7 +129,8 @@ The following events are broadcasted by the core and can be utilized by any plug
 | `CAMERA_STATE_CHANGED` | `bool`   | Broadcast by device controls when a camera connects (`True`) or disconnects (`False`).                                                    |
 | `STOP_PLAYBACK_REQUEST` | `None`  | Request to stop any active `.trv` playback synchronously (e.g. before loading a snapshot).                                                |
 | `PLAYBACK_STOPPED` | `None`       | Broadcast by the recorder after playback stops and playback `frozen_frame_data` is cleared.                                               |
-| `LOAD_RECORDING_REQUEST` | `None` | Request from menu/shortcut to open the `.trv` recording file dialog.                                                                      |
+| `LOAD_SNAPSHOT_REQUEST` | `str` or `None` | Open this `.npz`, `.csv` or `.xlsx` file, or show the file dialog if there is no path.                                            |
+| `LOAD_RECORDING_REQUEST` | `str` or `None` | Play this `.trv` file, or show the file dialog if there is no path.                                                             |
 | `TOGGLE_RECORDING_REQUEST` | `None` | Request from menu/shortcut to start or stop `.trv` recording.                                                                           |
 | `TOGGLE_PLAYBACK_PAUSE_REQUEST` | `None` | Request from `Space` shortcut to play/pause active `.trv` playback.                                                                |
 | `RECORDING_STATE_CHANGED` | `bool` | Broadcast by the recorder when recording starts (`True`) or stops (`False`) to sync menu state.                                          |

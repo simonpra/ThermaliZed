@@ -1,3 +1,8 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 class EventBus:
     """
     A minimal publish/subscribe event bus for decoupled components.
@@ -45,8 +50,8 @@ class EventBus:
             for callback in list(self._listeners[event_name]):
                 try:
                     callback(data)
-                except Exception as e:
-                    print(f"[EventBus] Error in callback for {event_name}: {e}")
+                except Exception:
+                    logger.exception("Callback %r failed for %s", callback, event_name)
 
     def pipeline(self, event_name, data, raw=None):
         """
@@ -74,6 +79,6 @@ class EventBus:
                     result = callback(data, raw)
                     if result is not None:
                         data = result
-                except Exception as e:
-                    print(f"[EventBus] Error in pipeline for {event_name}: {e}")
+                except Exception:
+                    logger.exception("Pipeline step %r failed for %s", callback, event_name)
         return data

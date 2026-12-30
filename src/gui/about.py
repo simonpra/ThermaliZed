@@ -17,12 +17,6 @@ def _get_dependency_versions(parent) -> list[tuple[str, str]]:
         tk_version = str(tk.TkVersion)
 
     try:
-        import pandas
-        pandas_version = getattr(pandas, "__version__", "Unknown")
-    except ImportError:
-        pandas_version = "Not installed"
-
-    try:
         import openpyxl
         openpyxl_version = getattr(openpyxl, "__version__", "Unknown")
     except ImportError:
@@ -34,7 +28,6 @@ def _get_dependency_versions(parent) -> list[tuple[str, str]]:
         ("OpenCV:", cv2.__version__),
         ("NumPy:", np.__version__),
         ("Pillow:", PIL.__version__),
-        ("pandas:", pandas_version),
         ("openpyxl:", openpyxl_version),
     ]
 

@@ -3,7 +3,6 @@ import os
 import struct
 import threading
 import time
-import tkinter as tk
 import zlib
 
 import numpy as np
@@ -42,15 +41,8 @@ class RecordingPlayer(threading.Thread):
         self._scan_file()
 
     def _log(self, message):
-        """Publish a LOG_MESSAGE safely on the Tkinter main thread when available."""
-        root = getattr(self.context, 'root', None)
-        if root is not None:
-            try:
-                root.after(0, self.context.event_bus.publish, 'LOG_MESSAGE', message)
-            except (RuntimeError, tk.TclError):
-                pass
-        else:
-            self.context.event_bus.publish('LOG_MESSAGE', message)
+        """Show a message in the console, from any thread."""
+        self.context.post('LOG_MESSAGE', message)
 
     def _scan_file(self):
         """Pre-scan the file to build a validated index of complete frame offsets."""

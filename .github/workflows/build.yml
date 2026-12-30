@@ -4,6 +4,8 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
     inputs:
       create_release:
@@ -11,6 +13,9 @@ on:
         required: false
         default: false
         type: boolean
+
+permissions:
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -20,9 +25,52 @@ env:
   PYTHON_VERSION: '3.14'
 
 jobs:
-  test:
-    name: Unit Tests
+  checks:
+    name: Version Tag & Lint
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check that the tag matches VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          EXPECTED="v$(tr -d '[:space:]' < VERSION)"
+          if [[ "${GITHUB_REF_NAME}" != "${EXPECTED}" ]]; then
+            echo "::error::Tag '${GITHUB_REF_NAME}' does not match VERSION (expected '${EXPECTED}')"
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Lint (real errors only, see ruff.toml)
+        run: |
+          python -m pip install ruff==0.17.8
+          ruff check .
+
+  test:
+    name: Unit Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.14'
+            requirements: requirements.txt
+          - os: ubuntu-latest
+            python: '3.11'
+            requirements: requirements.txt
+          - os: windows-latest
+            python: '3.14'
+            requirements: requirements-win.txt
+          - os: macos-latest
+            python: '3.14'
+            requirements: requirements-mac.txt
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,22 +78,34 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements.txt
+            ${{ matrix.requirements }}
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r ${{ matrix.requirements }}
 
       - name: Install Tk and Xvfb for GUI tests
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y python3-tk tk tcl xvfb
 
-      - name: Run unit tests
+      - name: Run unit tests (Linux, virtual display)
+        if: runner.os == 'Linux'
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
         run: xvfb-run -a python -m unittest discover -s tests -v
+
+      - name: Run unit tests
+        if: runner.os != 'Linux'
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
+        run: python -m unittest discover -s tests -v
 
   build-windows:
     name: Build Windows (x64 .zip)
@@ -72,7 +132,7 @@ jobs:
           pip install -r requirements-win.txt -r requirements-build.txt
 
       - name: Verify runtime imports
-        run: python -c "import tkinter, cv2, PIL.ImageTk, pandas, openpyxl; print('Tk', tkinter.TkVersion)"
+        run: python -c "import tkinter, cv2, PIL.ImageTk, openpyxl; print('Tk', tkinter.TkVersion)"
 
       - name: Build Windows portable archive
         env:
@@ -96,6 +156,27 @@ jobs:
             Write-Host "Verified $($zipFile.Name) ($($entries.Count) entries)"
           } finally {
             $archive.Dispose()
+          }
+
+      - name: Launch smoke test
+        shell: pwsh
+        timeout-minutes: 5
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/smoke-data
+        run: |
+          $log = Join-Path $env:THERMALIZED_DATA_DIR 'logs/thermalized.log'
+          $proc = Start-Process -FilePath 'dist/ThermaliZed/ThermaliZed.exe' -ArgumentList '--smoke-test' -PassThru
+          $null = $proc.Handle  # cache the handle, otherwise ExitCode can be empty
+          $failure = $null
+          if (-not $proc.WaitForExit(60000)) {
+            $proc.Kill($true)
+            $failure = 'Smoke test did not finish within 60 s'
+          } elseif ($proc.ExitCode -ne 0) {
+            $failure = "Smoke test failed with exit code $($proc.ExitCode)"
+          }
+          if ($failure) {
+            if (Test-Path $log) { Get-Content $log } else { Write-Host "No log file at $log" }
+            throw $failure
           }
 
       - name: Upload Windows artifact
@@ -139,7 +220,7 @@ jobs:
           pip install -r requirements-mac.txt -r requirements-build.txt
 
       - name: Verify runtime imports
-        run: python -c "import tkinter, objc, AVFoundation, cv2, PIL.ImageTk, pandas, openpyxl; print('Tk', tkinter.TkVersion)"
+        run: python -c "import tkinter, objc, AVFoundation, cv2, PIL.ImageTk, openpyxl; print('Tk', tkinter.TkVersion)"
 
       - name: Build macOS DMG
         env:
@@ -153,6 +234,30 @@ jobs:
           file dist/ThermaliZed.app/Contents/MacOS/ThermaliZed
           test -f dist/ThermaliZed.app/Contents/Resources/VERSION || test -f dist/ThermaliZed.app/Contents/Frameworks/VERSION
           test -d dist/ThermaliZed.app/Contents/Resources/plugins || test -d dist/ThermaliZed.app/Contents/Frameworks/plugins
+
+      - name: Launch smoke test
+        timeout-minutes: 5
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/smoke-data
+        run: |
+          # macOS has no `timeout` command: poll, then kill after 60 s.
+          dist/ThermaliZed.app/Contents/MacOS/ThermaliZed --smoke-test &
+          pid=$!
+          for _ in $(seq 60); do
+            kill -0 "${pid}" 2>/dev/null || break
+            sleep 1
+          done
+          if kill -0 "${pid}" 2>/dev/null; then
+            echo "::error::Smoke test did not finish within 60 s"
+            kill -9 "${pid}"
+          fi
+          status=0
+          wait "${pid}" || status=$?
+          if [[ "${status}" -ne 0 ]]; then
+            echo "::error::Smoke test failed with exit code ${status}"
+            cat "${THERMALIZED_DATA_DIR}/logs/thermalized.log" || echo "No log file"
+            exit 1
+          fi
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
@@ -193,20 +298,33 @@ jobs:
           pip install -r requirements.txt -r requirements-build.txt
 
       - name: Verify runtime imports
-        run: python -c "import tkinter, cv2, PIL.ImageTk, pandas, openpyxl; print('Tk', tkinter.TkVersion)"
+        run: python -c "import tkinter, cv2, PIL.ImageTk, openpyxl; print('Tk', tkinter.TkVersion)"
 
       - name: Build Debian package
         env:
           PYTHON: python
         run: bash ./packaging/build_linux_deb.sh
 
-      - name: Smoke-test .deb package
+      - name: Install .deb package
         run: |
           DEB_FILE=$(ls dist/thermalized_*_amd64.deb | head -n 1)
           dpkg-deb --info "${DEB_FILE}"
           dpkg-deb --contents "${DEB_FILE}" | head -n 40
           sudo apt-get install -y "./${DEB_FILE}"
           xvfb-run -a /usr/bin/thermalized --help
+
+      - name: Launch smoke test (installed package)
+        timeout-minutes: 5
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/smoke-data
+        run: |
+          status=0
+          xvfb-run -a timeout --kill-after=5 60 /usr/bin/thermalized --smoke-test || status=$?
+          if [[ "${status}" -ne 0 ]]; then
+            echo "::error::Smoke test failed with exit code ${status} (124 or 137 means it timed out)"
+            cat "${THERMALIZED_DATA_DIR}/logs/thermalized.log" || echo "No log file"
+            exit 1
+          fi
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4

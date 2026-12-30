@@ -1,11 +1,14 @@
 import numpy as np
 import cv2
-import traceback
+import logging
 import time
 from src.utils.functions import to_degrees_c
 
+logger = logging.getLogger(__name__)
 
-def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_bus=None):
+
+def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_bus=None,
+                          apply_calibration=True):
     """
     Processes the raw buffer to extract, normalize, and visualize thermal data.
 
@@ -39,6 +42,9 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
                           'thermal_info' → dict of extracted thermal metadata
                A non-None ndarray return replaces `data` for downstream steps.
 
+        apply_calibration (bool): False skips only 'CALIBRATION_PIPELINE', for
+            buffers that already hold final temperatures (CSV/Excel imports).
+
     Returns:
         tuple: (heatmap_scaled, thermal_info, debug_info)
             heatmap_scaled (np.ndarray): Final BGR image (resized and color-mapped) ready for display.
@@ -59,13 +65,13 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
         expected_size = height * stride
         if raw_flat_buffer is None or raw_flat_buffer.size != expected_size:
             size_found = raw_flat_buffer.size if raw_flat_buffer is not None else 'None'
-            print(f"Processor Error: Buffer size ({size_found}) != expected ({expected_size})")
+            logger.error("Buffer size (%s) != expected (%s)", size_found, expected_size)
             return None, {}, {}
 
         bytes_per_pixel = 2 # Assuming YUYV format or 16-bit thermal data
         if stride < width * bytes_per_pixel:
-             print(f"Processor Error: Stride ({stride}) < Width*BPP ({width*bytes_per_pixel})")
-             return None, {}, {}
+            logger.error("Stride (%s) < width x bytes per pixel (%s)", stride, width * bytes_per_pixel)
+            return None, {}, {}
 
         # The TC001 256x384 YUY2 frame stacks two 256x192 buffers from the same sensor:
         # - Top half (rows 0..191): onboard ISP-processed thermal preview in YUY2
@@ -115,7 +121,7 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
         # temperature readouts. Subscribers receive:
         #   data : np.ndarray  – current 16-bit array (shape: thermal_h × thermal_w, dtype uint16)
         #   raw  : np.ndarray  – uncalibrated 16-bit sensor array (never mutated)
-        if event_bus is not None:
+        if event_bus is not None and apply_calibration:
             raw_thermal_16bit = event_bus.pipeline(
                 'CALIBRATION_PIPELINE',
                 raw_thermal_16bit,
@@ -224,7 +230,6 @@ def process_thermal_frame(raw_flat_buffer, width, height, stride, params, event_
         debug_info['proc_time_ms'] = (time.perf_counter() - _t_start) * 1000.0
         return heatmap_scaled, thermal_info, debug_info
 
-    except Exception as e:
-        print(f"Error in process_thermal_frame: {e}")
-        traceback.print_exc()
+    except Exception:
+        logger.exception("Frame processing failed")
         return None, {}, {}

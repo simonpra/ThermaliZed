@@ -2,6 +2,54 @@
 
 All notable changes to the Thermal Viewer application will be documented in this file.
 
+## [Unreleased]
+
+## [0.3.0-beta] - 2026-12-30
+
+### Added
+
+- **Simulated camera**: `--simulate` runs the app without hardware.
+- **PNG export**: save the view with or without overlays (`Cmd/Ctrl+E`).
+- **File menu and shortcuts**: load and record from the menu, `Escape` to resume live, `Space` to play or pause.
+- **Light and dark theme** that follows the system.
+- **Collapsible sidebar cards**.
+- **Temperature overlay** can be hidden with a checkbox.
+- **Log file** `logs/thermalized.log` in the user data folder, and an error dialog if the app cannot start.
+- **MIT license**, included in the packages.
+- **Drag and drop**: drop a `.npz`, `.csv`, `.xlsx` or `.trv` file on the thermal image to open it.
+- **Your own plugins** in the packaged app: put them in the `plugins` folder of the user data folder.
+- **Reset to Defaults** button for image enhancement.
+- **Calibration file dropdown** to switch between saved profiles.
+
+### Changed
+
+- Calibrations are now stored in the user data folder.
+- Manual leveling covers -20 to 550 °C, and Min stays below Max.
+- `.xls` files are no longer offered for import. Use `.xlsx` or `.csv`.
+- Imported CSV and Excel frames are no longer spatially calibrated.
+- The sidebar is more compact.
+- The calibration checkbox is in the title of its card, so it can be used while the card is collapsed.
+- Smaller downloads: pandas is no longer needed to read Excel files.
+- A notice is shown while the sensor calibrates, instead of a black view.
+- Finding the camera on Windows is much faster when other webcams are present.
+
+### Fixed
+
+- Windows and Linux now read raw data from the camera. Checked with a TC001 on Windows 11, not yet on Linux.
+- A lost camera is detected and reported instead of staying "Connected".
+- Refused camera permission on macOS is reported.
+- Recordings no longer lose camera frames when the interface is busy. Dropped frames are shown.
+- Wrong temperatures when importing some CSV and Excel files.
+- Snapshots save the frame you clicked on, with its capture time.
+- Flat-field capture no longer gets stuck.
+- Loading a smaller image no longer breaks pinned pixels.
+- A plugin that fails no longer stops the app.
+- `--debug` now works.
+- The HUD "Texture" value updates.
+- Recording is only offered when the camera is streaming.
+- Lower drawing cost and memory use.
+- The Linux checksum file now matches the `.deb` file name.
+
 ## [0.2.3-alpha] - 2026-12-21
 
 ### Added

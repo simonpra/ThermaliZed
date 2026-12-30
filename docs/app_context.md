@@ -39,7 +39,7 @@ The `state` dictionary is where the application stores its "now" information. Pl
 | `'rendered_frame'`           | `dict \| None` | Latest displayed heatmap (`{'rgb', 'bbox'}`), used by backdrop-blur overlays.                                |
 | `'canvas_interaction_owner'` | `str \| None`  | Active tool currently owning canvas pointer interactions (e.g., `'calibration'`), or `None`.                 |
 
-`frozen_frame_data` is a dict with `frame`, `width`, `height`, `stride`, `timestamp`. It is used for snapshots/files (no `source` key) and for **recording playback**, where a worker thread keeps replacing it and adds `source='playback'`, `frame_index` and `recorded_timestamp`. See [Recorder & Playback](./RECORDER.md).
+`frozen_frame_data` is a dict with `frame`, `width`, `height`, `stride`, `timestamp`. It is used for `.npz` snapshots (no `source` key), for imported CSV/Excel files (`source='import'`: final temperatures, so spatial calibration is skipped) and for **recording playback**, where a worker thread keeps replacing it and adds `source='playback'`, `frame_index` and `recorded_timestamp`. See [Recorder & Playback](./RECORDER.md).
 
 > [!IMPORTANT]
 > Always use `DEFAULT_PARAMS` as a reference when initializing plugin settings to ensure compatibility with core components.
@@ -66,6 +66,16 @@ Registered services: `camera` (`ThermalDeviceManager`) and `renderer_canvas` (th
 camera = context.get_service('camera')
 latest_raw = camera.get_latest_frame()
 ```
+
+---
+
+### `post(event_name, data=None)`
+
+Thread-safe publish. Worker threads call it instead of `event_bus.publish`; the event is delivered on the main thread at the next tick.
+
+### Camera frames
+
+The `camera` service exposes `status` (`'stopped'`, `'connecting'`, `'streaming'`, `'lost'`), `error` (why it was lost) and `add_frame_listener(callback)` / `remove_frame_listener(callback)`. A listener receives **every** captured frame, in the capture thread. `FRAME_READY` only carries the newest frame at each UI tick, so use a listener when no frame may be missed.
 
 ---
 

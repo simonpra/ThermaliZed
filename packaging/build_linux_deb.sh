@@ -7,12 +7,14 @@ cd "${REPO_ROOT}"
 
 # ─── Version & Package Metadata ───────────────────────────────────────────────
 VERSION="$(tr -d '[:space:]' < VERSION)"
-# Debian sorts '0.2.1~alpha' before '0.2.1' so stable releases upgrade cleanly
+# Debian sorts '0.2.1~alpha' before '0.2.1' so stable releases upgrade cleanly.
+# '~' belongs only in the control Version field: GitHub renames it to '.' in
+# release asset names, which would no longer match SHA256SUMS.txt.
 DEB_VERSION="${VERSION//-/\~}"
 PKG_NAME="thermalized"
 APP_NAME="ThermaliZed"
 ARCH="amd64"
-DEB_NAME="${PKG_NAME}_${DEB_VERSION}_${ARCH}.deb"
+DEB_NAME="${PKG_NAME}_${VERSION}_${ARCH}.deb"
 DEB_PATH="dist/${DEB_NAME}"
 STAGING="build/deb_staging"
 
@@ -53,6 +55,7 @@ mkdir -p \
     "${STAGING}/opt/${PKG_NAME}" \
     "${STAGING}/usr/bin" \
     "${STAGING}/usr/share/applications" \
+    "${STAGING}/usr/share/doc/${PKG_NAME}" \
     "${STAGING}/usr/share/icons/hicolor/128x128/apps"
 
 cp -a "dist/${APP_NAME}/." "${STAGING}/opt/${PKG_NAME}/"
@@ -85,12 +88,15 @@ EOF
 
 cp "thermalized.png" "${STAGING}/usr/share/icons/hicolor/128x128/apps/${PKG_NAME}.png"
 
+cp "LICENSE" "${STAGING}/usr/share/doc/${PKG_NAME}/copyright"
+
 # Enforce standard Debian permissions
 find "${STAGING}" -type d -exec chmod 0755 {} +
 chmod 0755 "${STAGING}/opt/${PKG_NAME}/${APP_NAME}"
 chmod 0644 "${STAGING}/DEBIAN/control"
 chmod 0644 "${STAGING}/usr/share/applications/${PKG_NAME}.desktop"
 chmod 0644 "${STAGING}/usr/share/icons/hicolor/128x128/apps/${PKG_NAME}.png"
+chmod 0644 "${STAGING}/usr/share/doc/${PKG_NAME}/copyright"
 
 # ─── Build .deb ────────────────────────────────────────────────────────────────
 echo ""

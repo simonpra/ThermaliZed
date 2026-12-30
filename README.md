@@ -1,6 +1,6 @@
 # ThermaliZed
 
-<img width="1592" height="1076" alt="thermalized_screenshot_02" src="https://github.com/user-attachments/assets/898cef14-96ed-4a68-9b30-3717b8f0c031" />
+![ThermaliZed showing a snapshot of a room: colder window frame and lines in the wall, with the controls on the left](docs/assets/screenshots/app-overview.png)
 
 **ThermaliZed**
 
@@ -12,10 +12,126 @@ ThermaliZed is a developer-first tool designed for researchers, engineers, and R
 
 ![Python Version](https://img.shields.io/badge/python-3.11+-blue.svg)
 
+**[Download from the Releases page](https://github.com/simonpra/ThermaliZed/releases)** · [Install](#install) · [Status](#status) · [Known limitations](#known-limitations)
+
+> [!IMPORTANT]
+> ThermaliZed is pre-release software. Temperature readings are estimates. Do not use them for medical, safety or other critical decisions.
+
+## Install
+
+Each release has one package per system. None of them needs Python. The builds are not signed, so your system warns you the first time.
+
+| System | File |
+| --- | --- |
+| Windows, x64 | `ThermaliZed_Win_x64_v<version>.zip` |
+| macOS, Apple silicon | `ThermaliZed_Mac_arm64_v<version>.dmg` |
+| macOS, Intel | `ThermaliZed_Mac_x64_v<version>.dmg` |
+| Linux, amd64 (Debian, Ubuntu) | `thermalized_<version>_amd64.deb` |
+
+The macOS packages are built on macOS 15, the Linux and Windows packages on GitHub's current Ubuntu and Windows runners. Older system versions are not tested.
+
+### Windows
+
+1. Extract the whole `.zip`.
+2. Run `ThermaliZed.exe` inside the `ThermaliZed` folder.
+3. If SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**.
+
+### macOS
+
+1. Open the `.dmg` and drag **ThermaliZed** to **Applications**.
+2. Open the app. macOS blocks it. Close the message.
+3. Go to **System Settings > Privacy & Security**, scroll down to **Security** and click **Open Anyway**. Confirm.
+4. Allow camera access when asked. If you refused it, turn it on in **System Settings > Privacy & Security > Camera**.
+
+### Linux
+
+```bash
+sudo apt install ./thermalized_<version>_amd64.deb
+sudo usermod -aG video $USER   # camera access
+```
+
+Log out and back in after the second command. Then start **ThermaliZed** from the application menu, or run `thermalized`.
+
+### Check your download (optional)
+
+Each release includes `SHA256SUMS.txt`. Put it in the same folder as your download.
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing        # Linux
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing    # macOS
+```
+
+On Windows, run `Get-FileHash <file>` in PowerShell and compare the result with the line in the file.
+
+## First run
+
+Plug in the camera, pick it in the **Device Status** card and click **Connect**.
+
+![ThermaliZed on Windows 11, connected to a TC001: a warm laptop, with the hottest and coldest points marked](docs/assets/screenshots/windows-live.png)
+
+![ThermaliZed on Linux, showing a snapshot of a house window and its shutters, with the hottest and coldest points marked](docs/assets/screenshots/linux-snapshot.png)
+
+### Command line options
+
+| Option | Effect |
+| --- | --- |
+| `--simulate` | Use a simulated camera. No hardware needed. |
+| `--debug` | Write a more detailed log. |
+
+```bash
+python main.py --simulate                                            # from source
+thermalized --simulate                                               # Linux package
+/Applications/ThermaliZed.app/Contents/MacOS/ThermaliZed --simulate  # macOS package
+ThermaliZed.exe --simulate                                           # Windows package
+```
+
+### Where your files are
+
+Calibration profiles and the log are in the user data folder:
+
+| System | Folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/ThermaliZed` |
+| Windows | `%APPDATA%\ThermaliZed` |
+| Linux | `$XDG_CONFIG_HOME/thermalized`, or `~/.config/thermalized` |
+
+- The log file is `logs/thermalized.log` in that folder.
+- Put your own plugins in the `plugins` folder there and restart the app. See the [plugin guide](docs/PLUGIN.md). Only install plugins you trust.
+- Set `THERMALIZED_DATA_DIR` to use another folder.
+- Set `THERMALIZED_PORTABLE=1` to keep the data next to the executable (or in the source checkout).
+
+Snapshots are saved in `~/Pictures/TC001_Snapshots` by default, recordings in `~/Pictures/TC001_Recordings`.
+
+## Status
+
+| Area | State |
+| --- | --- |
+| Processing, recording, playback, snapshots, calibration | Covered by automated tests with simulated or mocked cameras |
+| Tests on Linux, Windows and macOS | Run in CI on every pull request |
+| Release packages | CI starts each one with the simulated camera |
+| Topdon TC001 on macOS | Detection, live view, temperature readout, snapshots, recording and playback checked on macOS 26.6 (Apple M3), running from source |
+| Topdon TC001 on Windows | Detection and live view checked on Windows 11, running from source |
+| App on Linux, simulated camera | Tests, live view and the packaged app checked on Ubuntu 24.04 under WSL 2 |
+| Topdon TC001 on Linux | Detection and connection checked under WSL 2. Live image and temperatures not verified: USB passthrough delivered incomplete frames |
+| Other cameras | Not tested |
+
+Reports from real hardware are welcome in the [issues](https://github.com/simonpra/ThermaliZed/issues).
+
+## Known limitations
+
+- Temperatures are a direct conversion of the sensor values. There is no emissivity or reflected temperature correction, and accuracy has not been measured.
+- Spatial calibration evens out the image. It is not a blackbody calibration.
+- No global temperature offset and no button to trigger the camera shutter.
+- The builds are not signed or notarized.
+- Window size and display settings are not saved between sessions. Calibration profiles are.
+- Plugins in the packaged app cannot use extra Python packages. Run from source for that.
+- The plugin API may change between pre-release versions.
+- `.xls` files are not supported. Save them as `.xlsx` or `.csv`.
+
 ## What is it for?
 
 - Visualize live thermal camera streams with low latency
-- Load and explore raw thermal datasets (CSV / Excel)
+- Load and explore thermal datasets (`.npz`, `.csv`, `.xlsx`): use the menu, or drop a file on the image
 - Manipulate 16-bit thermal data without compression loss
 - Adjust temperature bounds, contrast, and color palettes interactively
 - Interactively hover and pin individual sensor pixels to read their temperature
@@ -46,7 +162,9 @@ The built-in **Calibration** panel (bottom of the left sidebar) corrects spatial
 
 - **Flat-Field Mode**: point the camera close to a uniform, matte, non-reflective surface and click **Capture Uniform Frame** (averages 8 live frames, with adjustable smoothing $\sigma$).
 - **Gradient Mode**: click **Calibrate on Canvas** to drag **A → B** handles directly across a gradient (or click **Auto-Fit Plane** for a 1-click least-squares fit).
-- **Auto-Load Persistence**: profiles save as `.npz` files in `calibrations/` and auto-load on startup; raw snapshots and recordings remain untouched.
+- **Auto-Load Persistence**: profiles save as `.npz` files in `calibrations/` inside the [user data folder](#where-your-files-are) and load again on startup; raw snapshots and recordings remain untouched.
+
+![The same scene before and after flat-field calibration: the darker left side is evened out](docs/assets/screenshots/calibration-before-after.png)
 
 👉 Full calibration guide, tips & limitations: [docs/CALIBRATION.md](docs/CALIBRATION.md)
 
@@ -109,7 +227,7 @@ HUD Engine (src/utils/hud/):
 
 <img width="600" height="312" alt="TCView" src="https://github.com/user-attachments/assets/989635c2-8228-42dc-a134-7bd352c7a5b4" />
 
-ThermaliZed is built to communicate with Topdon TC001, but it probably supports:
+ThermaliZed is built for the Topdon TC001. The other cameras below may also work, but are not tested:
 
 - **Topdon**: TC001 - TESTED
 - **InfiRay**: P2 Pro
@@ -120,11 +238,11 @@ And can as well load:
 
 - **`.trv` recordings**: raw videos recorded by ThermaliZed (see [Recording & Playback](#recording--playback)).
 - **`.npz` snapshots**: single raw frames saved by the Snapshot tool.
-- **Excel or CSV files**: thermal data from Excel or CSV files (no Header) into a 16-bit array picture.
+- **Excel (`.xlsx`) or CSV files**: one temperature in °C per cell, no header. CSV may use commas, semicolons or tabs.
 
 ## Development Resources
 
-Installation process and all development resources live in [dev/README.md](dev/README.md)
+To run from source, build packages or run tests, see [dev/README.md](dev/README.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
 Plugin dev guide: [docs/PLUGIN.md](docs/PLUGIN.md)
 
@@ -137,6 +255,10 @@ Spatial calibration workflows, tips & pipeline internals: [docs/CALIBRATION.md](
 Keyboard shortcuts & canvas controls: [docs/KEYBINDINGS.md](docs/KEYBINDINGS.md)
 
 ## Examples
+
+Auto and manual leveling: when a hot cup enters the view, the auto scale stretches and the hand fades. The manual scale stays fixed. The colors change, not the measured temperatures.
+
+![A hand and a hot cup of tea, with auto-leveling on the left and manual leveling on the right](docs/assets/screenshots/leveling-auto-vs-manual.gif)
 
 Temperature steps with live view
 
@@ -153,3 +275,8 @@ https://github.com/user-attachments/assets/304a9ccd-7da5-4aaa-b65e-ed2e02f7c480
 Texture & Contrast on loaded file
 
 https://github.com/user-attachments/assets/dde45412-b15c-42bd-ad21-ff663183d3a0
+
+
+## License
+
+[MIT](LICENSE) © 2026 Simon Pra and ThermaliZed contributors.
