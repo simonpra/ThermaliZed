@@ -4,6 +4,8 @@ All notable changes to the Thermal Viewer application will be documented in this
 
 ## [Unreleased]
 
+## [0.3.0-beta] - 2026-12-30
+
 ### Added
 
 - **Simulated camera**: `--simulate` runs the app without hardware.
