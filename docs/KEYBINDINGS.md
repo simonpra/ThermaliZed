@@ -46,6 +46,10 @@ Quick reference for all keyboard shortcuts, dialog controls, and canvas mouse in
 | **Right-click** | Clear pinned pixels | Removes all pinned pixel selections |
 | **Drag A / B handles** | Gradient calibration mode | Moves gradient endpoints (click elsewhere inside the image to drag a new **A → B** vector); press `Escape` or click **Done Calibrating** to exit |
 
+<img src="assets/screenshots/pinned-pixels.png" width="600" alt="Four pinned pixels, each with its temperature">
+
+*Several pixels pinned with `Shift` + left-click.*
+
 ---
 
 ## Related Documentation

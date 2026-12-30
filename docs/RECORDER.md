@@ -37,6 +37,8 @@ flowchart LR
    - timeline slider to seek, with a `current / total` frame counter.
 3. **Resume live**: click **Stop Playback / Resume Live**.
 
+![A recording during playback, with the transport overlay at the bottom right](assets/screenshots/playback.png)
+
 ---
 
 ## TRV1 File Format

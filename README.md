@@ -1,6 +1,6 @@
 # ThermaliZed
 
-<img width="1592" height="1076" alt="thermalized_screenshot_02" src="https://github.com/user-attachments/assets/898cef14-96ed-4a68-9b30-3717b8f0c031" />
+![ThermaliZed showing a snapshot of a room: colder window frame and lines in the wall, with the controls on the left](docs/assets/screenshots/app-overview.png)
 
 **ThermaliZed**
 
@@ -172,6 +172,8 @@ The built-in **Calibration** panel (bottom of the left sidebar) corrects spatial
 - **Gradient Mode**: click **Calibrate on Canvas** to drag **A → B** handles directly across a gradient (or click **Auto-Fit Plane** for a 1-click least-squares fit).
 - **Auto-Load Persistence**: profiles save as `.npz` files in `calibrations/` inside the [user data folder](#where-your-files-are) and load again on startup; raw snapshots and recordings remain untouched.
 
+![The same scene before and after flat-field calibration: the darker left side is evened out](docs/assets/screenshots/calibration-before-after.png)
+
 👉 Full calibration guide, tips & limitations: [docs/CALIBRATION.md](docs/CALIBRATION.md)
 
 ## Plugin System
@@ -261,6 +263,10 @@ Spatial calibration workflows, tips & pipeline internals: [docs/CALIBRATION.md](
 Keyboard shortcuts & canvas controls: [docs/KEYBINDINGS.md](docs/KEYBINDINGS.md)
 
 ## Examples
+
+Auto and manual leveling: when a hot cup enters the view, the auto scale stretches and the hand fades. The manual scale stays fixed. The colors change, not the measured temperatures.
+
+![A hand and a hot cup of tea, with auto-leveling on the left and manual leveling on the right](docs/assets/screenshots/leveling-auto-vs-manual.gif)
 
 Temperature steps with live view
 

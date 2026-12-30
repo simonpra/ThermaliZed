@@ -12,6 +12,10 @@ Even after an uncooled thermal camera runs its internal shutter NUC (Non-Uniform
 - Housing self-heating right after plugging in the camera can introduce directional drift until the unit reaches thermal equilibrium.
 - Software calibration applies a mean-preserving 16-bit offset map **before** normalization, min/max calculation, and temperature readouts — so the heatmap, auto-leveling, MIN/MAX crosshairs, and pixel probes all stay consistent, while saved `.npz` snapshots and `.trv` recordings still preserve the raw uncalibrated stream non-destructively.
 
+![The same scene before and after flat-field calibration](assets/screenshots/calibration-before-after.png)
+
+*Same frame, raw and with flat-field calibration. The left wall no longer looks colder than the right one.*
+
 ---
 
 ## Calibration Modes
