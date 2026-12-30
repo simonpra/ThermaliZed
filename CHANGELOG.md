@@ -21,7 +21,7 @@ All notable changes to the Thermal Viewer application will be documented in this
 
 ### Changed
 
-- Calibrations are now stored in the user data folder. Old profiles are not found automatically: load them once with **Load** (see the README).
+- Calibrations are now stored in the user data folder.
 - Manual leveling covers -20 to 550 °C, and Min stays below Max.
 - `.xls` files are no longer offered for import. Use `.xlsx` or `.csv`.
 - Imported CSV and Excel frames are no longer spatially calibrated.
@@ -29,10 +29,11 @@ All notable changes to the Thermal Viewer application will be documented in this
 - The calibration checkbox is in the title of its card, so it can be used while the card is collapsed.
 - Smaller downloads: pandas is no longer needed to read Excel files.
 - A notice is shown while the sensor calibrates, instead of a black view.
+- Finding the camera on Windows is much faster when other webcams are present.
 
 ### Fixed
 
-- Windows and Linux now read raw data from the camera (not yet verified on hardware).
+- Windows and Linux now read raw data from the camera. Checked with a TC001 on Windows 11, not yet on Linux.
 - A lost camera is detected and reported instead of staying "Connected".
 - Refused camera permission on macOS is reported.
 - Recordings no longer lose camera frames when the interface is busy. Dropped frames are shown.

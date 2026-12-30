@@ -2,9 +2,6 @@ import logging
 import os
 import sys
 
-# Suppress OpenCV warnings (must be set before cv2 import)
-os.environ.setdefault('OPENCV_LOG_LEVEL', 'FATAL')
-
 import cv2
 import threading
 import time
@@ -27,7 +24,8 @@ MAX_CONSECUTIVE_READ_FAILURES = 60
 def _get_preferred_backends(platform: str | None = None) -> list[int]:
     target = sys.platform if platform is None else platform
     if target == 'win32':
-        return [cv2.CAP_DSHOW, cv2.CAP_MSMF]
+        # DSHOW can ignore CONVERT_RGB=0 and return BGR, which destroys the Y14 data.
+        return [cv2.CAP_MSMF, cv2.CAP_DSHOW]
     if target.startswith('linux'):
         return [cv2.CAP_V4L2]
     return [cv2.CAP_ANY]
@@ -35,6 +33,8 @@ def _get_preferred_backends(platform: str | None = None) -> list[int]:
 
 def _get_preferred_fourccs(platform: str | None = None) -> tuple[str, ...]:
     target = sys.platform if platform is None else platform
+    if target == 'win32':
+        return ('YUY2',)  # Windows has no 'YUYV' format: trying it only repeats the probe
     return ('YUYV', 'YUY2') if target.startswith('linux') else ('YUY2', 'YUYV')
 
 
@@ -72,14 +72,21 @@ def is_tc001_resolution(width: int, height: int) -> bool:
     return width == TC001_WIDTH and height == TC001_HEIGHT
 
 
+def _capture_size(cap) -> tuple[int, int]:
+    return int(round(cap.get(cv2.CAP_PROP_FRAME_WIDTH))), int(round(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+
+
 def _configure_tc001_capture(cap, fourcc: str) -> tuple[int, int]:
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*fourcc))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, TC001_WIDTH)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, TC001_HEIGHT)
+    size = _capture_size(cap)
+    if not is_tc001_resolution(*size):
+        return size  # another camera: skip the remaining settings, each can restart it
     cap.set(cv2.CAP_PROP_FPS, TC001_FPS)
     # Set CONVERT_RGB last so backends don't reset it on mode/FOURCC changes.
     cap.set(cv2.CAP_PROP_CONVERT_RGB, 0)
-    return int(round(cap.get(cv2.CAP_PROP_FRAME_WIDTH))), int(round(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+    return _capture_size(cap)
 
 
 def extract_raw_yuy2_frame(
@@ -133,11 +140,11 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
         backends = _get_preferred_backends()
         fourccs = _get_preferred_fourccs()
 
-        for idx, label in candidates:
-            found = False
-            for backend in backends:
-                if found:
-                    break
+        # One full pass per backend: the same index can be another camera in another backend.
+        for backend in backends:
+            if self._discovered:
+                break
+            for idx, label in candidates:
                 for fourcc in fourccs:
                     cap = cv2.VideoCapture(idx, backend)
                     try:
@@ -157,7 +164,6 @@ class OpenCVDeviceBackend(BaseDeviceBackend):
                         self.devices.append(name)
                         self.device_indices.append(idx)
                         self._discovered.append({'index': idx, 'backend': backend, 'fourcc': fourcc, 'name': name})
-                        found = True
                         break
                     finally:
                         cap.release()

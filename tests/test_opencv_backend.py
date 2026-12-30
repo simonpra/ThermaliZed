@@ -225,9 +225,8 @@ class TestOpenCVDeviceBackend(unittest.TestCase):
         thermal = np.full((192, TC001_WIDTH), to_raw(22.0), dtype=np.uint16)
         return _build_synthetic_yuy2_bytes(thermal)
 
-    def test_filters_webcam_keeps_tc001_win32_dshow_fallback_to_msmf(self):
+    def test_win32_msmf_first_filters_webcam_and_skips_dshow(self):
         valid_yuy2 = self._sample_yuy2()
-        bgr_frame = np.zeros((TC001_HEIGHT, TC001_WIDTH, 3), dtype=np.uint8)
         calls: list[tuple[int, int]] = []
         created_caps: list[_FakeCapture] = []
 
@@ -235,16 +234,6 @@ class TestOpenCVDeviceBackend(unittest.TestCase):
             calls.append((idx, backend))
             if idx == 0:
                 cap = _FakeCapture(opened=True, width=640, height=480)
-            elif idx == 1 and backend == cv2.CAP_DSHOW:
-                # DSHOW ignores CONVERT_RGB=0 and returns 3-channel BGR
-                cap = _FakeCapture(
-                    opened=True,
-                    width=TC001_WIDTH,
-                    height=TC001_HEIGHT,
-                    frames=[(True, bgr_frame)],
-                    convert_rgb=1.0,
-                    force_convert_rgb=True,
-                )
             elif idx == 1 and backend == cv2.CAP_MSMF:
                 cap = _FakeCapture(
                     opened=True,
@@ -268,10 +257,35 @@ class TestOpenCVDeviceBackend(unittest.TestCase):
         self.assertIn('TC001 #1', devices[0])
         self.assertEqual(backend_obj._discovered[0]['backend'], cv2.CAP_MSMF)
         self.assertEqual(backend_obj._discovered[0]['index'], 1)
-        # Ensure DSHOW was tried before MSMF for device 1
-        dshow_pos = calls.index((1, cv2.CAP_DSHOW))
-        msmf_pos = calls.index((1, cv2.CAP_MSMF))
-        self.assertLess(dshow_pos, msmf_pos)
+        # Each index is opened once, and DSHOW is not needed
+        self.assertEqual(calls, [(i, cv2.CAP_MSMF) for i in range(MAX_PROBE_DEVICES)])
+        # The webcam is rejected before the settings that would restart it
+        self.assertNotIn(cv2.CAP_PROP_FPS, [prop for prop, _ in created_caps[0].props_set])
+        self.assertTrue(all(cap.released for cap in created_caps))
+
+    def test_win32_falls_back_to_dshow_when_msmf_finds_nothing(self):
+        bgr_frame = np.zeros((TC001_HEIGHT, TC001_WIDTH, 3), dtype=np.uint8)
+        created_caps: list[_FakeCapture] = []
+
+        def fake_video_capture(idx, backend):
+            # MSMF only gives BGR for camera 1. DSHOW has the raw camera at another index.
+            frames = {
+                (1, cv2.CAP_MSMF): bgr_frame,
+                (0, cv2.CAP_DSHOW): self._sample_yuy2(),
+            }.get((idx, backend))
+            cap = _FakeCapture(opened=frames is not None, frames=[(True, frames)])
+            created_caps.append(cap)
+            return cap
+
+        backend_obj = OpenCVDeviceBackend()
+        with (
+            patch('src.core.device.platforms.opencv_backend.sys.platform', 'win32'),
+            patch('src.core.device.platforms.opencv_backend.cv2.VideoCapture', side_effect=fake_video_capture),
+        ):
+            devices = backend_obj.get_device_names()
+
+        self.assertEqual(devices, ['Camera 0 (TC001 #0)'])
+        self.assertEqual(backend_obj._discovered[0]['backend'], cv2.CAP_DSHOW)
         self.assertTrue(all(cap.released for cap in created_caps))
 
     def test_linux_uses_v4l2_and_accepts_slow_warmup_when_convert_rgb_zero(self):

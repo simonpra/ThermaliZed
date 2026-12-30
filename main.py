@@ -1,6 +1,13 @@
 import argparse
 import logging
+import os
 import sys
+
+# OpenCV reads these once, when the first module imports cv2. Keep them above the src imports.
+os.environ.setdefault("OPENCV_LOG_LEVEL", "FATAL")
+# Windows: with hardware transforms, some webcams take several seconds per setting.
+# The app needs raw frames, so it has no use for them.
+os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")
 
 from src.utils.log import get_log_path, setup_logging
 
