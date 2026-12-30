@@ -17,6 +17,7 @@ All notable changes to the Thermal Viewer application will be documented in this
 - **Drag and drop**: drop a `.npz`, `.csv`, `.xlsx` or `.trv` file on the thermal image to open it.
 - **Your own plugins** in the packaged app: put them in the `plugins` folder of the user data folder.
 - **Reset to Defaults** button for image enhancement.
+- **Calibration file dropdown** to switch between saved profiles.
 
 ### Changed
 
@@ -25,6 +26,7 @@ All notable changes to the Thermal Viewer application will be documented in this
 - `.xls` files are no longer offered for import. Use `.xlsx` or `.csv`.
 - Imported CSV and Excel frames are no longer spatially calibrated.
 - The sidebar is more compact.
+- The calibration checkbox is in the title of its card, so it can be used while the card is collapsed.
 - Smaller downloads: pandas is no longer needed to read Excel files.
 - A notice is shown while the sensor calibrates, instead of a black view.
 

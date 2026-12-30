@@ -63,7 +63,7 @@ Applies a smooth 1D linear temperature ramp along a user-defined vector **A → 
 > **Understand the limitations of manual / visual calibration:**
 > - **Not a blackbody calibration**: Both modes are *mean-preserving relative corrections* — they flatten spatial non-uniformity across the sensor, not absolute temperature accuracy.
 > - **Target-dependent**: Any real temperature gradient on your reference surface (material variations, uneven heating, reflections, or emissivity differences) will be baked into the calibration as an inverse artifact.
-> - **Environment-dependent**: Large changes in ambient temperature or camera warm-up state can shift the housing gradient; if shading returns later, re-capture or temporarily uncheck **Enable Calibration**.
+> - **Environment-dependent**: Large changes in ambient temperature or camera warm-up state can shift the housing gradient; if shading returns later, re-capture or temporarily uncheck **Enable** in the card title.
 > - **Non-destructive**: Snapshots (`.npz`) and recordings (`.trv`) always capture the raw uncalibrated stream, so you can toggle, adjust, or reset calibration at any time during offline review. Imported CSV/Excel files already hold final temperatures, so calibration is not applied to them.
 
 ---
@@ -78,6 +78,7 @@ Applies a smooth 1D linear temperature ramp along a user-defined vector **A → 
   - `THERMALIZED_DATA_DIR=/path/to/dir`: stores calibrations under the specified custom directory.
   - `THERMALIZED_PORTABLE=1`: stores calibrations next to the executable (frozen builds) or inside the repository root (source checkouts).
 - Whenever you **Save** or **Load** a profile, ThermaliZed records it in `calibrations/calibration_config.json` and **automatically reloads it on startup**.
+- When several profiles are available, the **File** dropdown of the card switches between those in `calibrations/`. This does the same as **Load**: unsaved changes are lost.
 - If `calibration_config.json` is absent but `.npz` files exist in `calibrations/`, the most recently modified `.npz` profile is loaded automatically.
 - Use **Reset** to clear the active calibration parameters and disable calibration.
 

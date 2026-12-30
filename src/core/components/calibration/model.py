@@ -362,6 +362,21 @@ def save_default_profile_path(filepath: str, calibrations_dir: Optional[str] = N
         pass
 
 
+def list_profile_paths(calibrations_dir: Optional[str] = None) -> list[str]:
+    """Return the absolute paths of the ``.npz`` profiles in ``calibrations/``, sorted by name."""
+    cal_dir = calibrations_dir if calibrations_dir is not None else get_calibrations_dir(ensure_exists=False)
+    try:
+        names = os.listdir(cal_dir)
+    except OSError:
+        return []
+    paths = [
+        os.path.abspath(os.path.join(cal_dir, name))
+        for name in sorted(names, key=str.lower)
+        if name.lower().endswith(".npz")
+    ]
+    return [path for path in paths if os.path.isfile(path)]
+
+
 def resolve_default_profile_path(calibrations_dir: Optional[str] = None) -> Optional[str]:
     """Find the configured startup profile, falling back to the newest ``.npz`` in ``calibrations/``."""
     cal_dir = calibrations_dir if calibrations_dir is not None else get_calibrations_dir(ensure_exists=False)
@@ -382,12 +397,7 @@ def resolve_default_profile_path(calibrations_dir: Optional[str] = None) -> Opti
             pass
 
     # Fallback: pick the most recently modified .npz file in calibrations/
-    npz_files = [
-        os.path.join(cal_dir, name)
-        for name in os.listdir(cal_dir)
-        if name.lower().endswith(".npz") and os.path.isfile(os.path.join(cal_dir, name))
-    ]
+    npz_files = list_profile_paths(cal_dir)
     if not npz_files:
         return None
-    newest = max(npz_files, key=os.path.getmtime)
-    return os.path.abspath(newest)
+    return max(npz_files, key=os.path.getmtime)

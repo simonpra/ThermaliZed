@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import threading
 import time
 import unittest
@@ -42,6 +43,10 @@ class _ScriptedBackend(BaseDeviceBackend):
 
 
 class CaptureSessionTests(unittest.TestCase):
+    def setUp(self):
+        # Free the Tk objects left by other tests here: a capture thread would deadlock on them.
+        gc.collect()
+
     def _start(self, script):
         backend = _ScriptedBackend(script)
         self.addCleanup(backend.stop)

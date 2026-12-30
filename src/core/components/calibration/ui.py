@@ -11,6 +11,7 @@ from src.core.components.calibration.model import (
     CalibrationProfile,
     fit_plane_to_frame,
     get_calibrations_dir,
+    list_profile_paths,
 )
 from src.core.components.controls.base import BaseControlFrame
 from src.gui.components import Button, Checkbox, Combobox, Frame, Label
@@ -49,6 +50,7 @@ class CalibrationFrame(BaseControlFrame):
 
         self._syncing = False
         self._editing_canvas = False
+        self._profile_paths: list[str] = []  # same order as the dropdown entries
 
         self._build_ui()
         self.sync_from_profile()
@@ -59,43 +61,52 @@ class CalibrationFrame(BaseControlFrame):
 
     def _build_ui(self) -> None:
         row = 0
-        self.add_section_header(row, "Calibration", icon="sliders", divider=True)
-        row += 1
-
-        # Enable toggle + active file name
-        top_row = Frame(self, style="CardInner.TFrame")
-        top_row.grid(row=row, column=0, sticky=tk.EW, pady=(2, 6))
-        top_row.columnconfigure(0, weight=1)
-        row += 1
-
         self.enabled_var = tk.BooleanVar(value=self.profile.enabled)
-        Checkbox(
-            top_row,
-            text="Enable Calibration",
-            variable=self.enabled_var,
-            command=self._on_enabled_toggled,
-        ).grid(row=0, column=0, sticky=tk.W)
-
-        self.profile_lbl = Label(top_row, text="", style="CardMuted.TLabel", anchor=tk.E)
-        self.profile_lbl.grid(row=0, column=1, sticky=tk.E, padx=(6, 0))
-
-        # Mode selector
-        mode_row = Frame(self, style="CardInner.TFrame")
-        mode_row.grid(row=row, column=0, sticky=tk.EW, pady=(0, 6))
-        mode_row.columnconfigure(1, weight=1)
+        self.add_section_header(
+            row,
+            "Calibration",
+            icon="sliders",
+            right_widget=lambda h: Checkbox(
+                h,
+                text="Enable",
+                variable=self.enabled_var,
+                command=self._on_enabled_toggled,
+            ),
+            divider=True,
+        )
         row += 1
 
-        Label(mode_row, text="Mode:", style="Card.TLabel", anchor=tk.W).grid(
-            row=0, column=0, sticky=tk.W, padx=(0, 8)
+        # Profile file + mode. The file row is shown and hidden inside this frame, so
+        # that it never appears while the card is collapsed.
+        selectors = Frame(self, style="CardInner.TFrame")
+        selectors.grid(row=row, column=0, sticky=tk.EW, pady=(2, 6))
+        selectors.columnconfigure(1, weight=1)
+        row += 1
+
+        self._file_caption = Label(selectors, text="File:", style="Card.TLabel", anchor=tk.W)
+        self._file_caption.grid(row=0, column=0, sticky=tk.W, padx=(0, 8), pady=(0, 6))
+        # width=1: a long file name must not widen the sidebar
+        self.profile_lbl = Label(
+            selectors, text="", style="CardMuted.TLabel", anchor=tk.W, width=1
+        )
+        self.profile_lbl.grid(row=0, column=1, sticky=tk.EW, pady=(0, 6))
+        self.profile_combo = Combobox(
+            selectors, state="readonly", postcommand=self._refresh_profiles
+        )
+        self.profile_combo.grid(row=0, column=1, sticky=tk.EW, pady=(0, 6))
+        self.profile_combo.bind("<<ComboboxSelected>>", self._on_profile_selected)
+
+        Label(selectors, text="Mode:", style="Card.TLabel", anchor=tk.W).grid(
+            row=1, column=0, sticky=tk.W, padx=(0, 8)
         )
         self.mode_var = tk.StringVar(value=MODE_LABELS.get(self.profile.mode, "Gradient"))
         self.mode_combo = Combobox(
-            mode_row,
+            selectors,
             textvariable=self.mode_var,
             values=tuple(MODE_LABELS.values()),
             state="readonly",
         )
-        self.mode_combo.grid(row=0, column=1, sticky=tk.EW)
+        self.mode_combo.grid(row=1, column=1, sticky=tk.EW)
         self.mode_combo.bind("<<ComboboxSelected>>", self._on_mode_changed)
 
         # Mode-specific container
@@ -238,10 +249,7 @@ class CalibrationFrame(BaseControlFrame):
             self.delta_c_var.set(round(float(self.profile.delta_c), 2))
             self.sigma_var.set(round(float(self.profile.flat_field_sigma), 1))
 
-            if self.profile.active_filepath:
-                self.profile_lbl.configure(text=os.path.basename(self.profile.active_filepath))
-            else:
-                self.profile_lbl.configure(text="")
+            self._refresh_profiles()
 
             span_c = self.profile.flat_field_half_span_c()
             if span_c is None:
@@ -252,6 +260,32 @@ class CalibrationFrame(BaseControlFrame):
             self._show_active_mode_panel()
         finally:
             self._syncing = False
+
+    def _refresh_profiles(self) -> None:
+        """Show the active file: a dropdown if there are several to choose from, else a label."""
+        active = self.profile.active_filepath
+        paths = list_profile_paths()
+        if active and active not in paths:
+            paths.insert(0, active)  # loaded from another folder
+        self._profile_paths = paths
+
+        self.profile_combo.configure(values=[os.path.basename(path) for path in paths])
+        if active:
+            self.profile_combo.current(paths.index(active))
+        else:
+            self.profile_combo.set("Select a file...")
+        self.profile_lbl.configure(text=os.path.basename(active) if active else "")
+
+        several = len(paths) > 1
+        for widget, shown in (
+            (self._file_caption, several or bool(active)),
+            (self.profile_combo, several),
+            (self.profile_lbl, not several and bool(active)),
+        ):
+            if shown:
+                widget.grid()
+            else:
+                widget.grid_remove()
 
     def set_capture_progress(self, collected: int, total: int) -> None:
         """Update flat-field capture button text during multi-frame averaging."""
@@ -291,6 +325,12 @@ class CalibrationFrame(BaseControlFrame):
             return
         self.profile.enabled = bool(self.enabled_var.get())
         self._on_profile_changed()
+
+    def _on_profile_selected(self, _event=None) -> None:
+        index = self.profile_combo.current()
+        self.profile_combo.selection_clear()
+        if 0 <= index < len(self._profile_paths):
+            self._load_profile(self._profile_paths[index])
 
     def _on_mode_changed(self, _event=None) -> None:
         if self._syncing:
@@ -368,8 +408,13 @@ class CalibrationFrame(BaseControlFrame):
             title="Load Calibration Profile",
             filetypes=(("Calibration Files", "*.npz"), ("All Files", "*.*")),
         )
-        if not filepath:
-            return
+        if filepath:
+            self._load_profile(filepath)
+
+    def _load_profile(self, filepath: str) -> None:
+        # A capture that ends after the load would overwrite the loaded profile.
+        if self._on_cancel_flat_field_capture is not None:
+            self._on_cancel_flat_field_capture()
         try:
             loaded = self.profile.load(filepath, set_as_default=True)
             self.sync_from_profile()
@@ -378,6 +423,7 @@ class CalibrationFrame(BaseControlFrame):
                 "LOG_MESSAGE", f"Calibration loaded: {os.path.basename(loaded)}"
             )
         except Exception as e:
+            self.sync_from_profile()
             self.context.event_bus.publish("LOG_MESSAGE", f"Failed to load calibration: {e}")
 
     def _on_reset(self) -> None:
