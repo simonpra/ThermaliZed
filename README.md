@@ -109,7 +109,7 @@ Snapshots are saved in `~/Pictures/TC001_Snapshots` by default, recordings in `~
 | Processing, recording, playback, snapshots, calibration | Covered by automated tests with simulated or mocked cameras |
 | Tests on Linux, Windows and macOS | Run in CI on every pull request |
 | Release packages | CI starts each one with the simulated camera |
-| Topdon TC001 on macOS | The app is built for this setup. 0.3.0-beta is not yet verified on hardware |
+| Topdon TC001 on macOS | Detection, live view, temperature readout, snapshots, recording and playback checked on macOS 26.6 (Apple M3), running from source |
 | Topdon TC001 on Windows | Detection and live view checked on Windows 11, running from source |
 | App on Linux, simulated camera | Tests, live view and the packaged app checked on Ubuntu 24.04 under WSL 2 |
 | Topdon TC001 on Linux | Detection and connection checked under WSL 2. Live image and temperatures not verified: USB passthrough delivered incomplete frames |
