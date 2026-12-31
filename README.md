@@ -27,7 +27,7 @@ Each release has one package per system. None of them needs Python. The builds a
 | macOS, Apple silicon | `ThermaliZed_Mac_arm64_v<version>.dmg` |
 | macOS, Intel | `ThermaliZed_Mac_x64_v<version>.dmg` |
 | Linux, amd64 (Debian, Ubuntu) | `thermalized_<version>_amd64.deb` |
-| Linux, arm64 (Raspberry Pi OS 64-bit) | `thermalized_<version>_arm64.deb` (releases after 0.3.0-beta) |
+| Linux, arm64 (Raspberry Pi OS 64-bit) | `thermalized_<version>_arm64.deb` (since 0.3.1-beta) |
 
 The macOS packages are built on macOS 15, the Linux arm64 package on Ubuntu 22.04, the Linux amd64 and Windows packages on GitHub's current Ubuntu and Windows runners. Older system versions are not tested.
 
