@@ -18,6 +18,7 @@ from src.core.components.recorder.engine import RecordingEngine
 from src.core.events import EventBus
 from src.gui.app import ThermalApp
 from src.gui.file_drop import enable_file_drop, open_dropped_files
+import tests._headless  # noqa: F401
 from tests._isolation import use_temp_data_dir
 
 HAS_DND = importlib.util.find_spec('tkinterdnd2') is not None

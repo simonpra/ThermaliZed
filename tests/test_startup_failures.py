@@ -15,6 +15,7 @@ from src.core.plugin_base import SystemComponent
 from src.gui.app import ThermalApp
 from src.gui.smoke_test import run_smoke_test
 from src.utils.log import RepeatFilter, get_log_path, setup_logging
+import tests._headless  # noqa: F401
 from tests._isolation import use_temp_data_dir
 
 

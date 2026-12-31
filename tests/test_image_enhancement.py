@@ -7,6 +7,7 @@ from src.core.events import EventBus
 from src.gui.components import Button
 from src.gui.theme import apply_theme
 from src.utils.constants import DEFAULT_PARAMS
+import tests._headless  # noqa: F401
 
 
 class ResetTests(unittest.TestCase):

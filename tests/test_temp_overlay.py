@@ -15,6 +15,7 @@ from plugins.temp_overlay import (
 )
 from src.core.events import EventBus
 from src.gui.theme import apply_theme
+import tests._headless  # noqa: F401
 
 
 def _has_tk_display() -> bool:

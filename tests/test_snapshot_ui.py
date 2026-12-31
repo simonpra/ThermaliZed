@@ -13,6 +13,7 @@ import numpy as np
 from src.core.components.snapshot import SnapshotFrame
 from src.core.events import EventBus
 from src.gui.theme import apply_theme
+import tests._headless  # noqa: F401
 
 
 def _has_tk_display() -> bool:

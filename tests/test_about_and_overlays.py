@@ -21,6 +21,7 @@ from src.core.events import EventBus
 from src.gui.about import show_about_dialog
 from src.gui.components import CardFrame
 from src.gui.theme import FONTS, SIDEBAR_PALETTE, apply_theme
+import tests._headless  # noqa: F401
 
 
 def _has_tk_display() -> bool:

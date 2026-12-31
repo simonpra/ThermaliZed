@@ -68,6 +68,8 @@ python -m unittest discover -s tests -v
 
 The GUI tests need a display. On a headless Linux machine, prefix the command with `xvfb-run -a`.
 
+On macOS the GUI tests run in the background: they do not take the focus and their windows are invisible. A new test file that opens a window must import `tests._headless` for that.
+
 ### Linux testing from Windows (WSL 2)
 
 WSL 2 can run the tests, the app with `--simulate` and the `.deb` build. Windows 11 shows the app window through WSLg. Checked on Ubuntu 24.04 with Python 3.12 and Tk 8.6.

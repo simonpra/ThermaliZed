@@ -7,6 +7,7 @@ from src.gui.components import LabelSlider
 from src.gui.theme import apply_theme
 from src.utils.constants import DEFAULT_PARAMS
 from src.utils.functions import to_raw
+import tests._headless  # noqa: F401
 
 
 class LevelingSliderTests(unittest.TestCase):

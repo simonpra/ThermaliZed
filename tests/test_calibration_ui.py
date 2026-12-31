@@ -4,6 +4,7 @@ import tkinter as tk
 import unittest
 from types import SimpleNamespace
 
+import tests._headless  # noqa: F401
 from tests._isolation import use_temp_data_dir
 from src.core.components.calibration import PluginClass
 from src.core.components.calibration.model import (

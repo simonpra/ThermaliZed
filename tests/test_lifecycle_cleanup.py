@@ -21,6 +21,7 @@ from src.gui.app import ThermalApp
 from src.gui.theme import apply_theme
 from src.utils.constants import DEFAULT_PARAMS
 from src.utils.hud import LAYER_INTERACTION
+import tests._headless  # noqa: F401
 from tests._isolation import use_temp_data_dir
 
 

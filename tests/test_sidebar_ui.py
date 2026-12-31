@@ -9,6 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import tests._headless  # noqa: F401
 from tests._isolation import use_temp_data_dir
 from src.gui.components import (
     Button,

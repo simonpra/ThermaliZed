@@ -6,6 +6,7 @@ import tkinter as tk
 import unittest
 
 from src.utils.hud import HUDEngine, LAYER_INTERACTION, LAYER_MAIN
+import tests._headless  # noqa: F401
 
 _FILL = (0, 0, 0, 128)
 

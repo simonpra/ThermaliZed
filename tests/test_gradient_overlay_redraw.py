@@ -13,6 +13,7 @@ from src.core.components.overlay.gradient_overlay import GradientOverlay
 from src.core.components.renderer import ThermalViewFrame
 from src.core.events import EventBus
 from src.utils.functions import to_degrees_c
+import tests._headless  # noqa: F401
 
 
 def _frame(timestamp: float, low: int, high: int) -> dict:
