@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import importlib.util
 import os
+import platform
 import sys
 import tempfile
 import time
@@ -22,6 +23,9 @@ import tests._headless  # noqa: F401
 from tests._isolation import use_temp_data_dir
 
 HAS_DND = importlib.util.find_spec('tkinterdnd2') is not None
+# tkinterdnd2 has no library for Tcl 9 on Intel Macs
+if sys.platform == 'darwin' and platform.machine() == 'x86_64' and tk.TkVersion >= 9:
+    HAS_DND = False
 
 
 class OpenDroppedFilesTests(unittest.TestCase):
@@ -101,7 +105,7 @@ class AppDropTests(unittest.TestCase):
             time.sleep(0.01)
         self.assertEqual(state['frozen_frame_data']['source'], 'playback')
 
-    @unittest.skipUnless(HAS_DND, "tkinterdnd2 is not installed")
+    @unittest.skipUnless(HAS_DND, "tkinterdnd2 is not available")
     def test_drop_event_reaches_the_loader(self):
         self.assertTrue(self.canvas.dnd_bind('<<Drop>>'))
         self.assertTrue(enable_file_drop(self.canvas, self.app.context))

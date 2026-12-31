@@ -125,6 +125,7 @@ Reports from real hardware are welcome in the [issues](https://github.com/simonp
 - Spatial calibration evens out the image. It is not a blackbody calibration.
 - No global temperature offset and no button to trigger the camera shutter.
 - The builds are not signed or notarized.
+- On Intel Macs, you cannot drop files on the image. Use the **File** menu.
 - Window size and display settings are not saved between sessions. Calibration profiles are.
 - Plugins in the packaged app cannot use extra Python packages. Run from source for that.
 - The plugin API may change between pre-release versions.
