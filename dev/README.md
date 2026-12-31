@@ -3,7 +3,7 @@
 ## Requirements
 
 - **Python 3.12 or newer**. CI tests 3.12 and 3.14 and builds with 3.14. [PyEnv](https://github.com/pyenv/pyenv#installation) can install any version. Raspberry Pi OS 12 comes with Python 3.11, so it needs a newer one to run from source or to build the `.deb`.
-- **Tkinter**. With Tk 9 you get SVG icons; with Tk 8.6 some icons fall back to Unicode glyphs.
+- **Tkinter**. With Tk 9 you get SVG icons; with Tk 8.6 the same icons are drawn with Pillow.
 - **macOS**: Apple silicon or Intel. Use a Python built for your processor, not an x86 one under Rosetta 2. If `pip` has to compile PyObjC, install the Xcode Command Line Tools (`xcode-select --install`). Your terminal or IDE needs camera access in **System Settings > Privacy & Security > Camera**.
 - **Windows**: the camera is read through OpenCV, with Media Foundation first and DirectShow as a fallback.
 - **Linux**: the camera is read through OpenCV (V4L2). On Debian or Ubuntu you may need `python3-tk`, `libgl1` and `libglib2.0-0`. Add your user to the `video` group (`sudo usermod -aG video $USER`, then log out and back in). Checked with a TC001 on a Raspberry Pi 4 Model B Rev 1.1 (2 GB) with 64-bit Raspberry Pi OS 12 (Debian Bookworm, kernel 6.12).

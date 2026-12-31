@@ -177,6 +177,21 @@ def _draw_play(draw: ImageDraw.ImageDraw, f: float, c: tuple[int, int, int, int]
     draw.polygon([_pt(6.2, 4.4, f), _pt(19.6, 12.0, f), _pt(6.2, 19.6, f)], fill=c)
 
 
+def _draw_pause(draw: ImageDraw.ImageDraw, f: float, c: tuple[int, int, int, int]) -> None:
+    for x in (5.6, 13.6):
+        draw.rounded_rectangle(_box(x, 4.4, x + 4.8, 19.6, f), radius=1.4 * f, fill=c)
+
+
+def _draw_step_forward(draw: ImageDraw.ImageDraw, f: float, c: tuple[int, int, int, int]) -> None:
+    draw.polygon([_pt(5.4, 4.8, f), _pt(15.6, 12.0, f), _pt(5.4, 19.2, f)], fill=c)
+    draw.rounded_rectangle(_box(15.8, 4.8, 18.6, 19.2, f), radius=1.2 * f, fill=c)
+
+
+def _draw_step_backward(draw: ImageDraw.ImageDraw, f: float, c: tuple[int, int, int, int]) -> None:
+    draw.polygon([_pt(18.6, 4.8, f), _pt(8.4, 12.0, f), _pt(18.6, 19.2, f)], fill=c)
+    draw.rounded_rectangle(_box(5.4, 4.8, 8.2, 19.2, f), radius=1.2 * f, fill=c)
+
+
 def _draw_record(draw: ImageDraw.ImageDraw, f: float, c: tuple[int, int, int, int]) -> None:
     w = max(1, round(2.0 * f))
     draw.ellipse(_box(3.0, 3.0, 21.0, 21.0, f), outline=c, width=w)
@@ -218,6 +233,9 @@ _ICON_DRAWERS: dict[str, Callable[[ImageDraw.ImageDraw, float, tuple[int, int, i
     "folder": _draw_folder,
     "image": _draw_image,
     "play": _draw_play,
+    "pause": _draw_pause,
+    "step_forward": _draw_step_forward,
+    "step_backward": _draw_step_backward,
     "record": _draw_record,
     "stop": _draw_stop,
     "dot": _draw_dot,
