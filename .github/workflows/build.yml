@@ -4,8 +4,16 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+    paths-ignore:  # ignored for tags: a tag always builds
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
     inputs:
       create_release:
@@ -27,6 +35,11 @@ env:
 jobs:
   checks:
     name: Version Tag & Lint
+    # A merged pull request was already tested: skip its merge commit on main.
+    # Direct pushes to main are still tested.
+    if: >-
+      github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') ||
+      !startsWith(github.event.head_commit.message, 'Merge pull request ')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -54,6 +67,9 @@ jobs:
   test:
     name: Unit Tests (${{ matrix.os }}, Python ${{ matrix.python }})
     needs: checks
+    # Tags and manual runs: each build job runs the tests on its own runner instead,
+    # so no package waits for the runner of another platform.
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/')
     strategy:
       fail-fast: false
       matrix:
@@ -70,7 +86,9 @@ jobs:
           - os: windows-latest
             python: '3.14'
             requirements: requirements-win.txt
-          - os: macos-latest
+          # Intel: the arm64 runners are often saturated, and GitHub fails a job that
+          # gets no runner. The arm64 build job runs the tests on arm64.
+          - os: macos-15-intel
             python: '3.14'
             requirements: requirements-mac.txt
     runs-on: ${{ matrix.os }}
@@ -112,7 +130,7 @@ jobs:
 
   build-windows:
     name: Build Windows (x64 .zip)
-    needs: test
+    needs: checks
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     steps:
@@ -136,6 +154,11 @@ jobs:
 
       - name: Verify runtime imports
         run: python -c "import tkinter, cv2, PIL.ImageTk, openpyxl; print('Tk', tkinter.TkVersion)"
+
+      - name: Run unit tests
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
+        run: python -m unittest discover -s tests -v
 
       - name: Build Windows portable archive
         env:
@@ -192,7 +215,7 @@ jobs:
 
   build-macos:
     name: Build macOS (${{ matrix.arch }} .dmg)
-    needs: test
+    needs: checks
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
@@ -224,6 +247,11 @@ jobs:
 
       - name: Verify runtime imports
         run: python -c "import tkinter, objc, AVFoundation, cv2, PIL.ImageTk, openpyxl; print('Tk', tkinter.TkVersion)"
+
+      - name: Run unit tests
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
+        run: python -m unittest discover -s tests -v
 
       - name: Build macOS DMG
         env:
@@ -272,7 +300,7 @@ jobs:
 
   build-linux:
     name: Build Linux (${{ matrix.arch }} .deb)
-    needs: test
+    needs: checks
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
@@ -312,6 +340,11 @@ jobs:
 
       - name: Verify runtime imports
         run: python -c "import tkinter, cv2, PIL.ImageTk, openpyxl; print('Tk', tkinter.TkVersion)"
+
+      - name: Run unit tests
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
+        run: xvfb-run -a python -m unittest discover -s tests -v
 
       - name: Build Debian package
         env:

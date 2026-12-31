@@ -143,10 +143,12 @@ The output goes to `dist/`. The builds are not signed.
 
 The workflow in [`.github/workflows/build.yml`](../.github/workflows/build.yml):
 
-- On pull requests and pushes to `main`: lint, then unit tests on Linux (Python 3.11 and 3.14, and 3.14 on arm64), Windows and macOS. No packages are built.
-- On `v*` tags and manual runs: also builds **Windows (`x64` `.zip`)**, **macOS (`arm64` and `x64` `.dmg`)** and **Linux (`amd64` and `arm64` `.deb`)**, starts each with `--smoke-test`, and uploads them as workflow artifacts (kept 30 days).
+- On pull requests and direct pushes to `main`: lint, then unit tests on Linux (Python 3.11 and 3.14, and 3.14 on arm64), Windows and macOS (Intel). No packages are built.
+- Nothing runs for a merged pull request (already tested) or for changes to documentation only.
+- On `v*` tags and manual runs: lint, then each build job runs the unit tests on its own system and builds its package: **Windows (`x64` `.zip`)**, **macOS (`arm64` and `x64` `.dmg`)** and **Linux (`amd64` and `arm64` `.deb`)**. Each package is started with `--smoke-test` and uploaded as a workflow artifact (kept 30 days).
 - On a `v*` tag, or a manual run with `create_release=true`: creates a **draft GitHub release** with the packages and `SHA256SUMS.txt`.
 - A tag must match `VERSION` (tag `v<VERSION>`), or the run fails.
+- If GitHub has no free runner for a job, run only that job again: `gh run rerun <run-id> --failed`.
 
 ## Tools
 
