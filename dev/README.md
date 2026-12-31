@@ -103,8 +103,8 @@ ruff check .
 | `tests/test_png_export.py` | Save as PNG |
 | `tests/test_processor.py` | Frame processing |
 | `tests/test_read_trv.py` | `tools/read_trv.py` |
-| `tests/test_recorder_engine.py` | Recording and `.trv` writing |
-| `tests/test_recorder_player.py` | Playback, pause, step and seek |
+| `tests/test_recorder_engine.py` | Recording, timelapse and `.trv` writing |
+| `tests/test_recorder_player.py` | Playback, pause, step, seek and timelapse speed |
 | `tests/test_recorder_ui.py` | Recorder panel |
 | `tests/test_renderer.py` | Canvas image reuse and calibration notice |
 | `tests/test_sidebar_ui.py` | Theme, icons, sidebar, console |
@@ -152,7 +152,7 @@ The workflow in [`.github/workflows/build.yml`](../.github/workflows/build.yml):
 
 ## Tools
 
-`tools/read_trv.py` validates a `.trv` recording and can export every frame as `.npz` (same keys as a Snapshot file):
+`tools/read_trv.py` validates a `.trv` recording and can export every frame as `.npz` (same keys as a Snapshot file). It also prints the time span and the median interval between frames:
 
 ```bash
 python tools/read_trv.py capture.trv [--export DIR]

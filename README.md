@@ -139,6 +139,7 @@ Reports from real hardware are welcome in the [issues](https://github.com/simonp
 - Interactively hover and pin individual sensor pixels to read their temperature
 - Correct sensor spatial gradients and optical shading with interactive Gradient and Flat-Field calibration
 - Record the raw 16-bit stream losslessly to `.trv` files and replay it with play/pause, frame stepping and a seek timeline
+- Record a timelapse of slow changes, with one frame every 1 second to 24 hours
 - Easily build and integrate custom data processing plugins
 - Prototype thermal analysis pipelines in real time
 
@@ -147,7 +148,7 @@ Reports from real hardware are welcome in the [issues](https://github.com/simonp
 The built-in **Video Recorder** panel (left sidebar) saves the raw sensor stream to a compressed `.trv` file and replays it through the normal pipeline, so every plugin works on recorded footage exactly as on a live feed.
 
 - **Start / Stop Recording**: choose a file (default folder `~/Pictures/TC001_Recordings`); live stats show duration, frames and size.
-- **Timelapse**: tick the box to keep one frame every N seconds, minutes or hours instead of all of them. During playback, click the speed to switch between 5, 10 and 25 fps.
+- **Timelapse**: tick the box to keep one frame every N seconds, minutes or hours (24 hours at most) instead of all of them. Playback shows when each image was taken; click the speed to switch between 5, 10 and 25 fps.
 - **Load Recording**: opens the file and shows a transport overlay on the canvas (⏮ step back, ⏯ play/pause, ⏭ step forward, timeline slider).
 - **Stop Playback / Resume Live**: returns to the camera feed (or press `Escape`; press `Space` to play/pause during playback).
 - Inspect or convert a file from the command line:

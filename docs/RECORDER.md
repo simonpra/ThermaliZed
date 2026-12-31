@@ -30,7 +30,7 @@ flowchart LR
 
 ## User Workflow
 
-1. **Record**: connect a camera, click **Start Recording**, choose a file (default folder `~/Pictures/TC001_Recordings`, name `tc001_vid_YYYYmmdd_HHMMSS.trv`). The panel shows `elapsed s | frames | MB`. Click **Stop Recording** to finish.
+1. **Record**: connect a camera, click **Start Recording**, choose a file (default folder `~/Pictures/TC001_Recordings`, name `tc001_vid_YYYYmmdd_HHMMSS.trv`). The panel shows the elapsed time, the number of frames and the file size, for example `1:15 | 1875 frames | 125.2 MB`. Click **Stop Recording** to finish.
 2. **Play**: click **Load Recording**. A transport overlay appears on the canvas:
    - ⏮ / ⏭ step one frame (this pauses playback),
    - ⏯ play / pause (pressing play at the end restarts from frame 0),
@@ -118,7 +118,7 @@ with open("capture.trv", "rb") as f:
 **Playback**
 
 - On load the file is **indexed first** (`frame_offsets`, `frame_timestamps`). Indexing stops at the first truncated or corrupt block, so recordings cut short by a crash still play up to the last complete frame.
-- Timing follows the recorded timestamps. A gap outside 1 ms to 2 s falls back to `1 / fps`.
+- Timing follows the recorded timestamps, except for a timelapse (see below). A gap outside 1 ms to 2 s falls back to `1 / fps`.
 - A file whose **median** gap is 0.5 s or more is a timelapse. It plays at a fixed rate, 10 fps by default, whatever its interval. Nothing in the file marks it as a timelapse: the header still holds the frame rate of the camera.
 - A single payload may not exceed 32 MiB (protects against corrupt files).
 - Playback pauses on the last frame.
@@ -174,6 +174,8 @@ A `threading.Thread` (daemon). The constructor indexes the file; check `frame_of
 python tools/read_trv.py capture.trv                    # validate + summary
 python tools/read_trv.py capture.trv --export frames/   # also write frame_00001.npz ...
 ```
+
+The summary includes the time span and the median interval between frames, which is the interval of a timelapse.
 
 Exit code is `0` for a fully valid file and `1` otherwise (bad magic, truncated block, wrong decompressed size, ...).
 
