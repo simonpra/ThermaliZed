@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- **Python 3.11 or newer**. CI tests 3.11 and 3.14 and builds with 3.14. [PyEnv](https://github.com/pyenv/pyenv#installation) can install any version.
+- **Python 3.12 or newer**. CI tests 3.12 and 3.14 and builds with 3.14. [PyEnv](https://github.com/pyenv/pyenv#installation) can install any version. Raspberry Pi OS 12 comes with Python 3.11, so it needs a newer one to run from source or to build the `.deb`.
 - **Tkinter**. With Tk 9 you get SVG icons; with Tk 8.6 some icons fall back to Unicode glyphs.
 - **macOS**: Apple silicon or Intel. Use a Python built for your processor, not an x86 one under Rosetta 2. If `pip` has to compile PyObjC, install the Xcode Command Line Tools (`xcode-select --install`). Your terminal or IDE needs camera access in **System Settings > Privacy & Security > Camera**.
 - **Windows**: the camera is read through OpenCV, with Media Foundation first and DirectShow as a fallback.
@@ -143,7 +143,7 @@ The output goes to `dist/`. The builds are not signed.
 
 The workflow in [`.github/workflows/build.yml`](../.github/workflows/build.yml):
 
-- On pull requests and direct pushes to `main`: lint, then unit tests on Linux (Python 3.11 and 3.14, and 3.14 on arm64), Windows and macOS (Intel). No packages are built.
+- On pull requests and direct pushes to `main`: lint, then unit tests on Linux (Python 3.12 and 3.14, and 3.14 on arm64), Windows and macOS (Intel). No packages are built.
 - Nothing runs for a merged pull request (already tested) or for changes to documentation only.
 - On `v*` tags and manual runs: lint, then each build job runs the unit tests on its own system and builds its package: **Windows (`x64` `.zip`)**, **macOS (`arm64` and `x64` `.dmg`)** and **Linux (`amd64` and `arm64` `.deb`)**. Each package is started with `--smoke-test` and uploaded as a workflow artifact (kept 30 days).
 - On a `v*` tag, or a manual run with `create_release=true`: creates a **draft GitHub release** with the packages and `SHA256SUMS.txt`.

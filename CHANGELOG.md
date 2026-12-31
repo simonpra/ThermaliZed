@@ -12,6 +12,7 @@ All notable changes to the Thermal Viewer application will be documented in this
 ### Changed
 
 - The TC001 is now confirmed to work on Linux, on a Raspberry Pi running Raspberry Pi OS.
+- Running from source now needs Python 3.12 or newer (was 3.11). The packages include their own Python.
 
 ## [0.3.0-beta] - 2026-12-30
 

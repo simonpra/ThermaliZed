@@ -10,7 +10,7 @@ ThermaliZed is a developer-first tool designed for researchers, engineers, and R
 
 ![thermaliZed logo](thermalized_120.png)
 
-![Python Version](https://img.shields.io/badge/python-3.11+-blue.svg)
+![Python Version](https://img.shields.io/badge/python-3.12+-blue.svg)
 
 **[Download from the Releases page](https://github.com/simonpra/ThermaliZed/releases)** · [Install](#install) · [Status](#status) · [Known limitations](#known-limitations)
 

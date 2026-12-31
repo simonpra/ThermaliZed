@@ -78,7 +78,7 @@ jobs:
             python: '3.14'
             requirements: requirements.txt
           - os: ubuntu-latest
-            python: '3.11'
+            python: '3.12'  # oldest supported version
             requirements: requirements.txt
           - os: ubuntu-22.04-arm
             python: '3.14'
