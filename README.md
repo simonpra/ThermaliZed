@@ -27,8 +27,9 @@ Each release has one package per system. None of them needs Python. The builds a
 | macOS, Apple silicon | `ThermaliZed_Mac_arm64_v<version>.dmg` |
 | macOS, Intel | `ThermaliZed_Mac_x64_v<version>.dmg` |
 | Linux, amd64 (Debian, Ubuntu) | `thermalized_<version>_amd64.deb` |
+| Linux, arm64 (Raspberry Pi OS 64-bit) | `thermalized_<version>_arm64.deb` (releases after 0.3.0-beta) |
 
-The macOS packages are built on macOS 15, the Linux and Windows packages on GitHub's current Ubuntu and Windows runners. Older system versions are not tested.
+The macOS packages are built on macOS 15, the Linux arm64 package on Ubuntu 22.04, the Linux amd64 and Windows packages on GitHub's current Ubuntu and Windows runners. Older system versions are not tested.
 
 ### Windows
 
@@ -46,7 +47,7 @@ The macOS packages are built on macOS 15, the Linux and Windows packages on GitH
 ### Linux
 
 ```bash
-sudo apt install ./thermalized_<version>_amd64.deb
+sudo apt install ./thermalized_<version>_amd64.deb   # Raspberry Pi: _arm64.deb
 sudo usermod -aG video $USER   # camera access
 ```
 
@@ -112,7 +113,8 @@ Snapshots are saved in `~/Pictures/TC001_Snapshots` by default, recordings in `~
 | Topdon TC001 on macOS | Detection, live view, temperature readout, snapshots, recording and playback checked on macOS 26.6 (Apple M3), running from source |
 | Topdon TC001 on Windows | Detection and live view checked on Windows 11, running from source |
 | App on Linux, simulated camera | Tests, live view and the packaged app checked on Ubuntu 24.04 under WSL 2 |
-| Topdon TC001 on Linux | Detection and connection checked under WSL 2. Live image and temperatures not verified: USB passthrough delivered incomplete frames |
+| Topdon TC001 on Raspberry Pi OS (arm64) | Detected and working, with a `.deb` built and installed on the Raspberry Pi. The package built by CI is not yet tested with a camera |
+| Topdon TC001 on other Linux systems (amd64) | Not verified on a real machine. Under WSL 2 the camera connects, but USB passthrough delivers incomplete frames |
 | Other cameras | Not tested |
 
 Reports from real hardware are welcome in the [issues](https://github.com/simonpra/ThermaliZed/issues).

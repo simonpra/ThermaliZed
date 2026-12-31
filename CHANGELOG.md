@@ -4,6 +4,14 @@ All notable changes to the Thermal Viewer application will be documented in this
 
 ## [Unreleased]
 
+### Added
+
+- **Linux arm64 package** (`.deb`) for 64-bit Raspberry Pi OS.
+
+### Changed
+
+- The TC001 is now confirmed to work on Linux, on a Raspberry Pi running Raspberry Pi OS.
+
 ## [0.3.0-beta] - 2026-12-30
 
 ### Added

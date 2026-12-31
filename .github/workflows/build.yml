@@ -64,6 +64,9 @@ jobs:
           - os: ubuntu-latest
             python: '3.11'
             requirements: requirements.txt
+          - os: ubuntu-22.04-arm
+            python: '3.14'
+            requirements: requirements.txt
           - os: windows-latest
             python: '3.14'
             requirements: requirements-win.txt
@@ -268,10 +271,20 @@ jobs:
           if-no-files-found: error
 
   build-linux:
-    name: Build Linux (amd64 .deb)
+    name: Build Linux (${{ matrix.arch }} .deb)
     needs: test
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+          # Raspberry Pi OS. A package needs at least the glibc of the system that
+          # built it: 22.04 has 2.35, Raspberry Pi OS 12 (Bookworm) has 2.36.
+          - os: ubuntu-22.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -307,7 +320,7 @@ jobs:
 
       - name: Install .deb package
         run: |
-          DEB_FILE=$(ls dist/thermalized_*_amd64.deb | head -n 1)
+          DEB_FILE=$(ls dist/thermalized_*_${{ matrix.arch }}.deb | head -n 1)
           dpkg-deb --info "${DEB_FILE}"
           dpkg-deb --contents "${DEB_FILE}" | head -n 40
           sudo apt-get install -y "./${DEB_FILE}"
@@ -329,8 +342,8 @@ jobs:
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: thermalized-linux-amd64
-          path: dist/thermalized_*_amd64.deb
+          name: thermalized-linux-${{ matrix.arch }}
+          path: dist/thermalized_*_${{ matrix.arch }}.deb
           retention-days: 30
           if-no-files-found: error
 
