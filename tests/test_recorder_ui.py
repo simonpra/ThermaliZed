@@ -11,7 +11,12 @@ import numpy as np
 
 from src.core.components.recorder import PluginClass as RecorderPlugin
 from src.core.components.recorder.player import RecordingPlayer
-from src.core.components.recorder.ui import PlaybackOverlay, RecorderFrame
+from src.core.components.recorder.ui import (
+    PlaybackOverlay,
+    RecorderFrame,
+    format_duration,
+    format_interval,
+)
 from src.core.device.platforms.simulator import SimulatorBackend
 from src.core.events import EventBus
 from src.gui.theme import apply_theme
@@ -317,6 +322,120 @@ class RecorderUITests(unittest.TestCase):
             self.plugin.toggle_recording()
         self.assertIsNone(self.plugin.engine)
         self.assertFalse(os.path.exists("/tmp/never-created.trv"))
+
+
+    # -- timelapse ---------------------------------------------------------
+    def _type_interval(self, text):
+        self.ui.interval_spin.delete(0, tk.END)
+        self.ui.interval_spin.insert(0, text)
+
+    def _select_unit(self, unit):
+        self.ui.unit_var.set(unit)
+        self.ui.unit_combo.event_generate("<<ComboboxSelected>>")
+        self.root.update()
+
+    def test_timelapse_is_off_by_default_and_reveals_its_interval(self):
+        self.assertFalse(self.plugin.timelapse_enabled)
+        self.assertEqual(self.ui.interval_row.winfo_manager(), "")
+        self.ui.chk_timelapse.invoke()
+        self.assertTrue(self.plugin.timelapse_enabled)
+        self.assertEqual(self.ui.interval_row.winfo_manager(), "pack")
+        self.assertEqual((self.ui.interval_var.get(), self.ui.unit_var.get()), ("10", "seconds"))
+        self.ui.chk_timelapse.invoke()
+        self.assertFalse(self.plugin.timelapse_enabled)
+        self.assertEqual(self.ui.interval_row.winfo_manager(), "")
+
+    def test_interval_value_and_unit(self):
+        self._type_interval("45")
+        self.assertEqual(self.plugin.timelapse_interval_s, 45)
+        self._select_unit("minutes")
+        self.assertEqual(self.plugin.timelapse_interval_s, 45 * 60)
+        self._select_unit("hours")  # 45 h is over the limit
+        self.assertEqual(self.plugin.timelapse_interval_s, 24 * 3600)
+        self.assertEqual(self.ui.interval_var.get(), "24")
+
+    def test_invalid_interval_goes_back_to_the_last_valid_one(self):
+        self._type_interval("45")
+        for text in ("", "abc", "0", "-3", "1.5", "86401"):
+            self.ui._show_interval()
+            self.ui.interval_var.set(text)
+            self.assertEqual(self.plugin.timelapse_interval_s, 45, text)
+            self.ui._show_interval()  # Return or focus loss
+            self.assertEqual(self.ui.interval_var.get(), "45")
+
+    def test_timelapse_recording_from_the_menu_shortcut(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "lapse.trv")
+            self.ui.chk_timelapse.invoke()
+            self._type_interval("45")
+            camera = SimulatorBackend()
+            self.ctx.set_service('camera', camera)
+            camera.start(0)
+            self.addCleanup(camera.stop)
+            self.assertTrue(_wait_until(lambda: camera.get_latest_frame() is not None))
+            with patch('src.core.components.recorder.filedialog.asksaveasfilename',
+                       return_value=path) as dialog:
+                self.ctx.event_bus.publish('TOGGLE_RECORDING_REQUEST')
+            self.assertTrue(dialog.call_args.kwargs['initialfile'].startswith("tc001_timelapse_"))
+            self.assertEqual(self.plugin.engine.interval, 45)
+            self.assertIn("Started timelapse to: lapse.trv (one frame every 45 s)", self.logs)
+
+            self.assertTrue(_wait_until(lambda: self.plugin.engine.frames_written == 1))
+            self.ui.refresh_status()
+            self.assertRegex(self.ui.lbl_stats.cget("text"), r"1 frames \| .* MB\nNext frame in 4[45]s$")
+            for widget in (self.ui.chk_timelapse, self.ui.interval_spin, self.ui.unit_combo):
+                self.assertEqual(str(widget.cget("state")), "disabled")
+
+            self.ctx.state['frozen_frame_data'] = {'frame': None}
+            self.ui.refresh_status()
+            self.assertTrue(self.ui.lbl_stats.cget("text").endswith("\nPaused: the view is frozen"))
+            self.ctx.state['frozen_frame_data'] = None
+
+            self.plugin.toggle_recording()
+            self.ui.refresh_status()
+            self.assertEqual(str(self.ui.chk_timelapse.cget("state")), "normal")
+            self.assertEqual(str(self.ui.interval_spin.cget("state")), "normal")
+            self.assertEqual(str(self.ui.unit_combo.cget("state")), "readonly")
+
+    def test_durations_and_intervals_as_text(self):
+        self.assertEqual([format_duration(s) for s in (0, 59.9, 75, 3725)], ["0s", "59s", "1:15", "1:02:05"])
+        self.assertEqual([format_interval(s) for s in (45, 60, 90, 7200)], ["45 s", "1 min", "90 s", "2 h"])
+
+    def _play(self, tmpdir, timestamps):
+        path = os.path.join(tmpdir, "play.trv")
+        payload = zlib.compress(_make_frame_bytes().tobytes())
+        with open(path, 'wb') as f:
+            f.write(struct.pack('<4sIIf', b'TRV1', 16, 8, 25.0))
+            for ts in timestamps:
+                f.write(struct.pack('<4sdI', b'FRME', ts, len(payload)) + payload)
+        self.ctx.set_service('renderer_canvas', tk.Canvas(self.root, width=320, height=240))
+        self.plugin.play_file(path)
+        self.plugin.player.toggle_pause()
+        return self.plugin.overlay
+
+    def test_overlay_speed_and_capture_time_for_a_timelapse(self):
+        start = time.mktime((2026, 12, 30, 14, 5, 0, 0, 0, -1))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            overlay = self._play(tmpdir, [start, start + 60, 1e300, start + 180, start + 240])
+            self.assertEqual(overlay.lbl_speed.cget("text"), "10 fps")
+            speeds = []
+            for _ in range(3):
+                overlay._cycle_speed()
+                speeds.append((overlay.lbl_speed.cget("text"), self.plugin.player.playback_fps))
+            self.assertEqual(speeds, [("25 fps", 25), ("5 fps", 5), ("10 fps", 10)])
+
+            overlay._show_capture_time(self.plugin.player, 1)
+            self.assertEqual(overlay.lbl_capture_time.cget("text"), "2026-12-30 14:06:00")
+            overlay._show_capture_time(self.plugin.player, 2)  # damaged timestamp
+            self.assertEqual(overlay.lbl_capture_time.cget("text"), "")
+            self.plugin.stop_playback()
+
+    def test_overlay_of_a_normal_recording_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            overlay = self._play(tmpdir, [0.0, 0.04, 0.08])
+            self.assertIsNone(overlay.lbl_speed)
+            self.assertIsNone(overlay.lbl_capture_time)
+            self.plugin.stop_playback()
 
 
 if __name__ == "__main__":

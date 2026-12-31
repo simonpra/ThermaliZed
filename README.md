@@ -147,6 +147,7 @@ Reports from real hardware are welcome in the [issues](https://github.com/simonp
 The built-in **Video Recorder** panel (left sidebar) saves the raw sensor stream to a compressed `.trv` file and replays it through the normal pipeline, so every plugin works on recorded footage exactly as on a live feed.
 
 - **Start / Stop Recording**: choose a file (default folder `~/Pictures/TC001_Recordings`); live stats show duration, frames and size.
+- **Timelapse**: tick the box to keep one frame every N seconds, minutes or hours instead of all of them. During playback, click the speed to switch between 5, 10 and 25 fps.
 - **Load Recording**: opens the file and shows a transport overlay on the canvas (⏮ step back, ⏯ play/pause, ⏭ step forward, timeline slider).
 - **Stop Playback / Resume Live**: returns to the camera feed (or press `Escape`; press `Space` to play/pause during playback).
 - Inspect or convert a file from the command line:

@@ -6,6 +6,7 @@ All notable changes to the Thermal Viewer application will be documented in this
 
 ### Added
 
+- **Timelapse recording**: keep one frame every 1 second to 24 hours in a `.trv` file. Playback has its own speed (5, 10 or 25 fps) and shows when each image was taken.
 - **Linux arm64 package** (`.deb`) for 64-bit Raspberry Pi OS.
 
 ### Changed
