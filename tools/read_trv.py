@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import os
+import statistics
 import struct
 import sys
 import zlib
@@ -45,6 +46,7 @@ def read_trv(filepath, export_dir=None):
             expected_raw_size = height * width * 2
             frame_count = 0
             total_uncompressed_bytes = 0
+            timestamps = []
 
             while True:
                 block_header_data = f.read(16)
@@ -87,6 +89,7 @@ def read_trv(filepath, export_dir=None):
 
                 total_uncompressed_bytes += len(raw_buffer)
                 frame_count += 1
+                timestamps.append(timestamp)
 
                 if export_dir:
                     frame_array = np.frombuffer(raw_buffer, dtype=np.uint8)
@@ -102,6 +105,10 @@ def read_trv(filepath, export_dir=None):
 
             print(f"Successfully read {frame_count} frames.")
             print(f"Total uncompressed data: {total_uncompressed_bytes / (1024 * 1024):.2f} MB")
+            if len(timestamps) > 1:
+                gaps = [b - a for a, b in zip(timestamps, timestamps[1:])]
+                print(f"Time span: {timestamps[-1] - timestamps[0]:.1f} s")
+                print(f"Median interval: {statistics.median(gaps):.2f} s")
 
             if export_dir:
                 print(f"Frames exported to {export_dir}")

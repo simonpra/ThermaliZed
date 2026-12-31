@@ -9,6 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import tests._headless  # noqa: F401
 from tests._isolation import use_temp_data_dir
 from src.gui.components import (
     Button,
@@ -17,6 +18,7 @@ from src.gui.components import (
     StatusBadge,
 )
 from src.gui.components.scrollable_frame import _dispatch_root_mousewheel
+from src.gui.components.button_icon import ICONS as BUTTON_ICONS, ButtonIcon
 from src.gui.icons import AVAILABLE_ICONS, get_icon
 from src.gui.theme import (
     BASE_PADDING,
@@ -167,6 +169,22 @@ class TestThemeAndIcons(unittest.TestCase):
             self.assertIs(img1, img2, f"Icon {name!r} should be cached")
             self.assertEqual(img1.width(), 16)
             self.assertEqual(img1.height(), 16)
+
+    def test_button_icons_are_images_without_svg_support(self):
+        """Emoji characters instead of images can crash the app on Linux."""
+        photo_image = tk.PhotoImage
+
+        def without_svg(*args, **kwargs):
+            if kwargs.get("format") == "svg":
+                raise tk.TclError('image format "svg" is not supported')
+            return photo_image(*args, **kwargs)
+
+        with patch("src.gui.components.button_icon.tk.PhotoImage", without_svg):
+            for name in BUTTON_ICONS:
+                with self.subTest(name):
+                    button = ButtonIcon(self.root, icon_name=name, size=24)
+                    self.assertTrue(button.cget("image"))
+                    self.assertEqual(button.cget("text"), "")
 
     def test_unknown_icon_raises(self):
         with self.assertRaises(ValueError):

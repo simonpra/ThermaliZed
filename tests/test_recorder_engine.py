@@ -2,12 +2,14 @@ import os
 import struct
 import tempfile
 import threading
+import time
 import unittest
 import zlib
 
 import numpy as np
 
 from src.core.components.recorder.engine import RecordingEngine
+from src.core.components.recorder.player import RecordingPlayer
 from src.core.processor import process_thermal_frame
 
 
@@ -172,6 +174,135 @@ class RecordingEngineTests(unittest.TestCase):
             self.assertIsInstance(engine.error, OSError)
             self.assertEqual(len(errors), 1)
             self.assertIsInstance(errors[0], OSError)
+
+
+class _FakeClock:
+    def __init__(self):
+        self.now = 500.0
+
+    def __call__(self):
+        return self.now
+
+
+class TimelapseTests(unittest.TestCase):
+    """16x8 frames sent at 25 fps on a fake clock."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = os.path.join(folder.name, "timelapse.trv")
+        self.clock = _FakeClock()
+        self.sent = 0
+
+    def _engine(self, interval, **kwargs):
+        engine = RecordingEngine(self.path, 16, 8, interval=interval, clock=self.clock, **kwargs)
+        engine.start_recording()
+        self.addCleanup(engine.stop_recording)
+        return engine
+
+    def _send(self, engine, frame=None, timestamp=None):
+        self.sent += 1
+        engine.enqueue_frame({
+            'frame': _make_frame(16, 8) if frame is None else frame,
+            'stride': 32,
+            'timestamp': self.clock.now if timestamp is None else timestamp,
+        })
+
+    def _run(self, engine, seconds, step=0.04):
+        for _ in range(round(seconds / step)):
+            self._send(engine)
+            self.clock.now += step
+
+    def _timestamps(self):
+        return RecordingPlayer(self.path, None).frame_timestamps
+
+    def test_one_frame_per_interval_without_drift(self):
+        engine = self._engine(10)
+        self._run(engine, 600)
+        self.assertTrue(engine.stop_recording())
+        stamps = self._timestamps()
+        self.assertEqual(len(stamps), 60)
+        for i, stamp in enumerate(stamps):  # late by one camera frame at most, never more
+            self.assertAlmostEqual(stamp, 500.0 + 10 * i, delta=0.05)
+
+    def test_missed_slots_are_skipped_and_the_grid_is_kept(self):
+        engine = self._engine(10)
+        self._run(engine, 1)
+        self.clock.now = 537.0  # no frame for 36 s
+        self._run(engine, 5)
+        engine.stop_recording()
+        for stamp, expected in zip(self._timestamps(), (500.0, 537.0, 540.0), strict=True):
+            self.assertAlmostEqual(stamp, expected, delta=0.05)
+
+    def test_calibration_frame_does_not_use_the_slot(self):
+        engine = self._engine(10)
+        placeholder = np.zeros((8, 16, 2), dtype=np.uint8)
+        placeholder[4:, :, 1] = 0x80
+        self._send(engine, frame=placeholder.reshape(-1))
+        self.clock.now += 0.04
+        self._send(engine)
+        engine.stop_recording()
+        self.assertEqual(self._timestamps(), [500.04])
+        self.assertEqual(engine.calibration_frames_skipped, 1)
+
+    def test_dropped_frame_does_not_use_the_slot(self):
+        engine = RecordingEngine(self.path, 16, 8, interval=10, clock=self.clock, max_queue_size=1)
+        engine.is_recording = True  # accept frames without a writer thread to empty the queue
+        engine.queue.put_nowait({'frame': _make_frame(16, 8), 'timestamp': 0.0})
+        self._send(engine)
+        self.assertEqual(engine.dropped_frames, 1)
+        engine.queue.get_nowait()
+        self.clock.now += 0.04
+        self._send(engine)
+        self.assertEqual(engine.queue.get_nowait()['timestamp'], 500.04)
+
+    def test_system_time_changes_have_no_effect(self):
+        engine = self._engine(10)
+        wall = 1000.0
+        for second in range(30):
+            if second == 5:
+                wall -= 5000.0
+            elif second == 15:
+                wall += 90000.0
+            self._send(engine, timestamp=wall + second)
+            self.clock.now += 1.0
+        engine.stop_recording()
+        self.assertEqual(engine.frames_written, 3)
+
+    def test_next_capture_in(self):
+        self.assertIsNone(RecordingEngine(self.path, 16, 8).next_capture_in)
+        engine = self._engine(10)
+        self.assertEqual(engine.next_capture_in, 0.0)
+        self._send(engine)
+        self.clock.now += 4.0
+        self.assertAlmostEqual(engine.next_capture_in, 6.0)
+        self.clock.now += 40.0
+        self.assertEqual(engine.next_capture_in, 0.0)
+
+    def test_file_can_be_read_during_the_recording(self):
+        engine = self._engine(60)
+        deadline = time.monotonic() + 2.0
+        while not os.path.exists(self.path) and time.monotonic() < deadline:
+            time.sleep(0.01)  # the writer thread creates the file
+        for count in (1, 2, 3):
+            self._send(engine)
+            self.clock.now += 60.0
+            deadline = time.monotonic() + 2.0
+            while len(self._timestamps()) < count and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(len(self._timestamps()), count)
+        self.assertTrue(engine.is_recording)
+
+    def test_without_interval_every_frame_is_written(self):
+        engine = self._engine(None, max_queue_size=200)
+        self._run(engine, 4)
+        engine.stop_recording()
+        self.assertEqual(engine.frames_written, self.sent)
+
+    def test_invalid_intervals_raise(self):
+        for interval in (0, -1, float('nan'), float('inf')):
+            with self.assertRaises(ValueError):
+                RecordingEngine(self.path, 16, 8, interval=interval)
 
 
 if __name__ == "__main__":

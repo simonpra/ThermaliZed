@@ -30,12 +30,33 @@ flowchart LR
 
 ## User Workflow
 
-1. **Record**: connect a camera, click **Start Recording**, choose a file (default folder `~/Pictures/TC001_Recordings`, name `tc001_vid_YYYYmmdd_HHMMSS.trv`). The panel shows `elapsed s | frames | MB`. Click **Stop Recording** to finish.
+1. **Record**: connect a camera, click **Start Recording**, choose a file (default folder `~/Pictures/TC001_Recordings`, name `tc001_vid_YYYYmmdd_HHMMSS.trv`). The panel shows the elapsed time, the number of frames and the file size, for example `1:15 | 1875 frames | 125.2 MB`. Click **Stop Recording** to finish.
 2. **Play**: click **Load Recording**. A transport overlay appears on the canvas:
    - ⏮ / ⏭ step one frame (this pauses playback),
    - ⏯ play / pause (pressing play at the end restarts from frame 0),
    - timeline slider to seek, with a `current / total` frame counter.
 3. **Resume live**: click **Stop Playback / Resume Live**.
+
+### Timelapse
+
+Tick **Timelapse** in the panel and choose the interval, from 1 second to 24 hours, before you start recording (default name `tc001_timelapse_YYYYmmdd_HHMMSS.trv`). The first frame is saved at once, then one per interval. The panel shows the time left before the next one. The interval cannot change during a recording.
+
+The result is a normal `.trv` file with fewer frames. On playback, the transport overlay also shows the capture date and time of the current image, and the playback speed: click it to switch between 5, 10 and 25 fps.
+
+Size, at about 70 KB per frame:
+
+| Interval | Per day |
+| :--- | :--- |
+| Every frame (25 fps) | 150 GB |
+| 1 second | 6 GB |
+| 10 seconds | 600 MB |
+| 1 minute | 100 MB |
+
+Before a long recording:
+
+- Keep the computer awake: nothing is recorded while it sleeps.
+- If the camera is lost, the recording ends and the file is saved. It does not start again on its own.
+- Nothing is recorded while a snapshot is open. The timelapse continues when you resume live.
 
 ![A recording during playback, with the transport overlay at the bottom right](assets/screenshots/playback.png)
 
@@ -89,14 +110,16 @@ with open("capture.trv", "rb") as f:
 - Frames whose whole thermal half equals `0x8000` (sensor calibration placeholder) are **skipped** and counted in `calibration_frames_skipped`.
 - Rows padded with extra stride are trimmed so the stored frame is always tightly packed `height * width * 2` bytes. Frames of any other size are ignored.
 - Frames come straight from the capture thread (`camera.add_frame_listener`), so a busy interface does not lose any. A frame delivered twice is written once.
+- **Timelapse**: the capture times stay on a fixed grid (start + N intervals), so they do not drift, and a missed one is skipped. They follow a monotonic clock, so changing the system time has no effect. If a due frame is a calibration placeholder or is dropped, the next good frame is saved instead.
 - The writer queue holds 120 frames. When it is full, new frames are **dropped** and counted in `dropped_frames`, which the recorder card shows; the UI is never blocked.
-- The file is flushed every 10 frames, and on stop the queue is drained before the thread exits.
+- The file is flushed every 10 frames. A timelapse writes every frame to disk at once (`fsync`), so another program can read the file during the recording, and a power cut does not lose the frames already taken. On stop the queue is drained before the thread exits.
 - Write errors (`OSError`, ...) are stored in `engine.error` and reported through the `on_error` callback, which the plugin sends to the main thread with `context.post()`. The recording then ends and `RECORDING_STATE_CHANGED(False)` is published.
 
 **Playback**
 
 - On load the file is **indexed first** (`frame_offsets`, `frame_timestamps`). Indexing stops at the first truncated or corrupt block, so recordings cut short by a crash still play up to the last complete frame.
-- Timing follows the recorded timestamps. A gap outside 1 ms to 2 s falls back to `1 / fps`.
+- Timing follows the recorded timestamps, except for a timelapse (see below). A gap outside 1 ms to 2 s falls back to `1 / fps`.
+- A file whose **median** gap is 0.5 s or more is a timelapse. It plays at a fixed rate, 10 fps by default, whatever its interval. Nothing in the file marks it as a timelapse: the header still holds the frame rate of the camera.
 - A single payload may not exceed 32 MiB (protects against corrupt files).
 - Playback pauses on the last frame.
 
@@ -117,15 +140,16 @@ with open("capture.trv", "rb") as f:
 
 ## Python API
 
-### `RecordingEngine(filepath, width, height, fps=30.0, on_error=None, max_queue_size=120)`
+### `RecordingEngine(filepath, width, height, fps=30.0, on_error=None, max_queue_size=120, interval=None, clock=time.monotonic)`
 
-A `threading.Thread` (daemon). Raises `ValueError` for non-positive sizes or a non-finite / non-positive `fps`.
+A `threading.Thread` (daemon). Raises `ValueError` for non-positive sizes or a non-finite / non-positive `fps` or `interval`. With `interval` (seconds), it records a timelapse; pass it every camera frame, it keeps those that are due.
 
 | Member | Description |
 | :--- | :--- |
 | `start_recording()` | Starts the thread and writes the header. |
 | `enqueue_frame(frame_data)` | Accepts a `FRAME_READY` payload (`frame`, optional `stride`, `timestamp`). Non-blocking. |
 | `stop_recording(timeout=5.0)` | Drains the queue and joins. Returns `True` if the thread exited. |
+| `next_capture_in` | Seconds until the next timelapse frame, or `None` without an interval. |
 | `is_recording`, `frames_written`, `bytes_written`, `dropped_frames`, `calibration_frames_skipped`, `error`, `start_time` | Live statistics. |
 
 ### `RecordingPlayer(filepath, context)`
@@ -137,7 +161,9 @@ A `threading.Thread` (daemon). The constructor indexes the file; check `frame_of
 | `toggle_pause()` | Pause / resume (rewinds if at the end). |
 | `step_frame(direction)` | Pauses and moves by `direction` frames (negative = back). |
 | `seek_frame(index)` | Jumps to a frame; ignored when out of range. |
+| `set_playback_fps(fps)` | Plays at a fixed rate, or follows the recorded timing with `None`. |
 | `stop_playback(timeout=2.0)` | Stops and joins. Returns `True` if the thread exited. |
+| `is_timelapse`, `frame_interval`, `playback_fps` | Whether the file is a timelapse, its median gap in seconds, and the fixed rate (`None` = recorded timing). |
 | `width`, `height`, `fps`, `frame_offsets`, `frame_timestamps`, `current_frame_idx`, `is_paused`, `is_playing`, `error` | State. |
 
 ---
@@ -148,6 +174,8 @@ A `threading.Thread` (daemon). The constructor indexes the file; check `frame_of
 python tools/read_trv.py capture.trv                    # validate + summary
 python tools/read_trv.py capture.trv --export frames/   # also write frame_00001.npz ...
 ```
+
+The summary includes the time span and the median interval between frames, which is the interval of a timelapse.
 
 Exit code is `0` for a fully valid file and `1` otherwise (bad magic, truncated block, wrong decompressed size, ...).
 

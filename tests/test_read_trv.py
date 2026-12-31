@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import struct
 import tempfile
@@ -132,6 +134,21 @@ class ReadTrvTests(unittest.TestCase):
                 f.write(bad_payload)
             self.assertFalse(read_trv(wrong_size, export_dir=export_wrong))
             self.assertFalse(os.path.exists(os.path.join(export_wrong, "frame_00001.npz")))
+
+
+    def test_summary_shows_the_capture_interval(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "timelapse.trv")
+            payload = zlib.compress(_make_frame(16, 8).tobytes())
+            with open(path, 'wb') as f:
+                f.write(struct.pack('<4sIIf', b'TRV1', 16, 8, 25.0))
+                for i in range(4):
+                    f.write(struct.pack('<4sdI', b'FRME', 100.0 + 60 * i, len(payload)) + payload)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertTrue(read_trv(path))
+            self.assertIn("Time span: 180.0 s", out.getvalue())
+            self.assertIn("Median interval: 60.00 s", out.getvalue())
 
 
 if __name__ == "__main__":

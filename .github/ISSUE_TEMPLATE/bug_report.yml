@@ -30,7 +30,7 @@ body:
     attributes:
       label: ThermaliZed version
       description: Shown in the About dialog.
-      placeholder: 0.3.0-beta
+      placeholder: 0.3.1-beta
     validations:
       required: true
   - type: dropdown

@@ -10,7 +10,7 @@ ThermaliZed is a developer-first tool designed for researchers, engineers, and R
 
 ![thermaliZed logo](thermalized_120.png)
 
-![Python Version](https://img.shields.io/badge/python-3.11+-blue.svg)
+![Python Version](https://img.shields.io/badge/python-3.12+-blue.svg)
 
 **[Download from the Releases page](https://github.com/simonpra/ThermaliZed/releases)** · [Install](#install) · [Status](#status) · [Known limitations](#known-limitations)
 
@@ -27,8 +27,9 @@ Each release has one package per system. None of them needs Python. The builds a
 | macOS, Apple silicon | `ThermaliZed_Mac_arm64_v<version>.dmg` |
 | macOS, Intel | `ThermaliZed_Mac_x64_v<version>.dmg` |
 | Linux, amd64 (Debian, Ubuntu) | `thermalized_<version>_amd64.deb` |
+| Linux, arm64 (Raspberry Pi OS 64-bit) | `thermalized_<version>_arm64.deb` (since 0.3.1-beta) |
 
-The macOS packages are built on macOS 15, the Linux and Windows packages on GitHub's current Ubuntu and Windows runners. Older system versions are not tested.
+The macOS packages are built on macOS 15, the Linux arm64 package on Ubuntu 22.04, the Linux amd64 and Windows packages on GitHub's current Ubuntu and Windows runners. Older system versions are not tested.
 
 ### Windows
 
@@ -46,7 +47,7 @@ The macOS packages are built on macOS 15, the Linux and Windows packages on GitH
 ### Linux
 
 ```bash
-sudo apt install ./thermalized_<version>_amd64.deb
+sudo apt install ./thermalized_<version>_amd64.deb   # Raspberry Pi: _arm64.deb
 sudo usermod -aG video $USER   # camera access
 ```
 
@@ -112,7 +113,8 @@ Snapshots are saved in `~/Pictures/TC001_Snapshots` by default, recordings in `~
 | Topdon TC001 on macOS | Detection, live view, temperature readout, snapshots, recording and playback checked on macOS 26.6 (Apple M3), running from source |
 | Topdon TC001 on Windows | Detection and live view checked on Windows 11, running from source |
 | App on Linux, simulated camera | Tests, live view and the packaged app checked on Ubuntu 24.04 under WSL 2 |
-| Topdon TC001 on Linux | Detection and connection checked under WSL 2. Live image and temperatures not verified: USB passthrough delivered incomplete frames |
+| Topdon TC001 on Raspberry Pi (arm64) | Detected and working on a Raspberry Pi 4 Model B (2 GB) with 64-bit Raspberry Pi OS 12 (Bookworm), with a `.deb` built and installed on it. Other models are not tested. The package built by CI is not yet tested with a camera |
+| Topdon TC001 on other Linux systems (amd64) | Not verified on a real machine. Under WSL 2 the camera connects, but USB passthrough delivers incomplete frames |
 | Other cameras | Not tested |
 
 Reports from real hardware are welcome in the [issues](https://github.com/simonpra/ThermaliZed/issues).
@@ -123,6 +125,7 @@ Reports from real hardware are welcome in the [issues](https://github.com/simonp
 - Spatial calibration evens out the image. It is not a blackbody calibration.
 - No global temperature offset and no button to trigger the camera shutter.
 - The builds are not signed or notarized.
+- On Intel Macs, you cannot drop files on the image. Use the **File** menu.
 - Window size and display settings are not saved between sessions. Calibration profiles are.
 - Plugins in the packaged app cannot use extra Python packages. Run from source for that.
 - The plugin API may change between pre-release versions.
@@ -137,6 +140,7 @@ Reports from real hardware are welcome in the [issues](https://github.com/simonp
 - Interactively hover and pin individual sensor pixels to read their temperature
 - Correct sensor spatial gradients and optical shading with interactive Gradient and Flat-Field calibration
 - Record the raw 16-bit stream losslessly to `.trv` files and replay it with play/pause, frame stepping and a seek timeline
+- Record a timelapse of slow changes, with one frame every 1 second to 24 hours
 - Easily build and integrate custom data processing plugins
 - Prototype thermal analysis pipelines in real time
 
@@ -145,6 +149,7 @@ Reports from real hardware are welcome in the [issues](https://github.com/simonp
 The built-in **Video Recorder** panel (left sidebar) saves the raw sensor stream to a compressed `.trv` file and replays it through the normal pipeline, so every plugin works on recorded footage exactly as on a live feed.
 
 - **Start / Stop Recording**: choose a file (default folder `~/Pictures/TC001_Recordings`); live stats show duration, frames and size.
+- **Timelapse**: tick the box to keep one frame every N seconds, minutes or hours (24 hours at most) instead of all of them. Playback shows when each image was taken; click the speed to switch between 5, 10 and 25 fps.
 - **Load Recording**: opens the file and shows a transport overlay on the canvas (⏮ step back, ⏯ play/pause, ⏭ step forward, timeline slider).
 - **Stop Playback / Resume Live**: returns to the camera feed (or press `Escape`; press `Space` to play/pause during playback).
 - Inspect or convert a file from the command line:

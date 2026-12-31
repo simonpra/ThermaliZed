@@ -6,7 +6,7 @@ Please follow the [code of conduct](CODE_OF_CONDUCT.md). Report security problem
 
 ## Setup
 
-You need Python 3.11 or newer with Tkinter.
+You need Python 3.12 or newer with Tkinter.
 
 ```bash
 git clone https://github.com/simonpra/ThermaliZed.git

@@ -9,6 +9,7 @@ import unittest
 
 from src.core.components.controls.control_device import ControlDeviceFrame
 from src.gui.theme import apply_theme
+import tests._headless  # noqa: F401
 
 
 def _has_tk_display() -> bool:

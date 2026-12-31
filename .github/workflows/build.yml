@@ -4,8 +4,16 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+    paths-ignore:  # ignored for tags: a tag always builds
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
     inputs:
       create_release:
@@ -27,6 +35,11 @@ env:
 jobs:
   checks:
     name: Version Tag & Lint
+    # A merged pull request was already tested: skip its merge commit on main.
+    # Direct pushes to main are still tested.
+    if: >-
+      github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') ||
+      !startsWith(github.event.head_commit.message, 'Merge pull request ')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -54,6 +67,9 @@ jobs:
   test:
     name: Unit Tests (${{ matrix.os }}, Python ${{ matrix.python }})
     needs: checks
+    # Tags and manual runs: each build job runs the tests on its own runner instead,
+    # so no package waits for the runner of another platform.
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/')
     strategy:
       fail-fast: false
       matrix:
@@ -62,12 +78,17 @@ jobs:
             python: '3.14'
             requirements: requirements.txt
           - os: ubuntu-latest
-            python: '3.11'
+            python: '3.12'  # oldest supported version
+            requirements: requirements.txt
+          - os: ubuntu-22.04-arm
+            python: '3.14'
             requirements: requirements.txt
           - os: windows-latest
             python: '3.14'
             requirements: requirements-win.txt
-          - os: macos-latest
+          # Intel: the arm64 runners are often saturated, and GitHub fails a job that
+          # gets no runner. The arm64 build job runs the tests on arm64.
+          - os: macos-15-intel
             python: '3.14'
             requirements: requirements-mac.txt
     runs-on: ${{ matrix.os }}
@@ -109,7 +130,7 @@ jobs:
 
   build-windows:
     name: Build Windows (x64 .zip)
-    needs: test
+    needs: checks
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     steps:
@@ -133,6 +154,11 @@ jobs:
 
       - name: Verify runtime imports
         run: python -c "import tkinter, cv2, PIL.ImageTk, openpyxl; print('Tk', tkinter.TkVersion)"
+
+      - name: Run unit tests
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
+        run: python -m unittest discover -s tests -v
 
       - name: Build Windows portable archive
         env:
@@ -189,7 +215,7 @@ jobs:
 
   build-macos:
     name: Build macOS (${{ matrix.arch }} .dmg)
-    needs: test
+    needs: checks
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
@@ -221,6 +247,11 @@ jobs:
 
       - name: Verify runtime imports
         run: python -c "import tkinter, objc, AVFoundation, cv2, PIL.ImageTk, openpyxl; print('Tk', tkinter.TkVersion)"
+
+      - name: Run unit tests
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
+        run: python -m unittest discover -s tests -v
 
       - name: Build macOS DMG
         env:
@@ -268,10 +299,20 @@ jobs:
           if-no-files-found: error
 
   build-linux:
-    name: Build Linux (amd64 .deb)
-    needs: test
+    name: Build Linux (${{ matrix.arch }} .deb)
+    needs: checks
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+          # Raspberry Pi OS. A package needs at least the glibc of the system that
+          # built it: 22.04 has 2.35, Raspberry Pi OS 12 (Bookworm) has 2.36.
+          - os: ubuntu-22.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -300,6 +341,11 @@ jobs:
       - name: Verify runtime imports
         run: python -c "import tkinter, cv2, PIL.ImageTk, openpyxl; print('Tk', tkinter.TkVersion)"
 
+      - name: Run unit tests
+        env:
+          THERMALIZED_DATA_DIR: ${{ runner.temp }}/thermalized-data
+        run: xvfb-run -a python -m unittest discover -s tests -v
+
       - name: Build Debian package
         env:
           PYTHON: python
@@ -307,7 +353,7 @@ jobs:
 
       - name: Install .deb package
         run: |
-          DEB_FILE=$(ls dist/thermalized_*_amd64.deb | head -n 1)
+          DEB_FILE=$(ls dist/thermalized_*_${{ matrix.arch }}.deb | head -n 1)
           dpkg-deb --info "${DEB_FILE}"
           dpkg-deb --contents "${DEB_FILE}" | head -n 40
           sudo apt-get install -y "./${DEB_FILE}"
@@ -329,8 +375,8 @@ jobs:
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: thermalized-linux-amd64
-          path: dist/thermalized_*_amd64.deb
+          name: thermalized-linux-${{ matrix.arch }}
+          path: dist/thermalized_*_${{ matrix.arch }}.deb
           retention-days: 30
           if-no-files-found: error
 

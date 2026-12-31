@@ -7,7 +7,12 @@ from tkinter import filedialog
 from src.core.plugin_base import SystemComponent
 from src.core.components.recorder.engine import RecordingEngine
 from src.core.components.recorder.player import RecordingPlayer
-from src.core.components.recorder.ui import RecorderFrame, PlaybackOverlay
+from src.core.components.recorder.ui import (
+    DEFAULT_INTERVAL_S,
+    PlaybackOverlay,
+    RecorderFrame,
+    format_interval,
+)
 
 
 class PluginClass(SystemComponent):
@@ -20,6 +25,9 @@ class PluginClass(SystemComponent):
         self.engine = None
         self.player = None
         self.overlay = None
+
+        self.timelapse_enabled = False
+        self.timelapse_interval_s = DEFAULT_INTERVAL_S
 
         self.context.event_bus.subscribe('RECORDING_ERROR', self._on_recording_error)
         self.context.event_bus.subscribe('STOP_PLAYBACK_REQUEST', self._on_stop_playback_request)
@@ -165,7 +173,9 @@ class PluginClass(SystemComponent):
             initial_dir = os.path.expanduser("~")
 
         timestamp_str = time.strftime("%Y%m%d_%H%M%S")
-        default_name = f"tc001_vid_{timestamp_str}.trv"
+        interval = self.timelapse_interval_s if self.timelapse_enabled else None
+        kind = "vid" if interval is None else "timelapse"
+        default_name = f"tc001_{kind}_{timestamp_str}.trv"
 
         filepath = filedialog.asksaveasfilename(
             parent=self.context.root,
@@ -192,14 +202,17 @@ class PluginClass(SystemComponent):
             height=latest_frame['height'],
             fps=fps,
             on_error=lambda err: self.context.post('RECORDING_ERROR', err),
+            interval=interval,
         )
         self.engine.start_recording()
         camera.add_frame_listener(self._on_camera_frame)
         self.context.event_bus.publish('RECORDING_STATE_CHANGED', True)
-        self.context.event_bus.publish(
-            'LOG_MESSAGE',
-            f"Started recording to: {os.path.basename(filepath)} ({fps:.1f} FPS)",
-        )
+        name = os.path.basename(filepath)
+        if interval is None:
+            message = f"Started recording to: {name} ({fps:.1f} FPS)"
+        else:
+            message = f"Started timelapse to: {name} (one frame every {format_interval(interval)})"
+        self.context.event_bus.publish('LOG_MESSAGE', message)
 
     def load_recording(self):
         initial_dir = os.path.expanduser("~/Pictures/TC001_Recordings")

@@ -9,6 +9,7 @@ from src.core.components.calibration import FLAT_FIELD_LIVE_FRAMES, PluginClass
 from src.core.components.calibration.model import CalibrationProfile
 from src.core.events import EventBus
 from src.gui.theme import apply_theme
+import tests._headless  # noqa: F401
 
 FRAME = np.full((192, 256), 19000, dtype=np.uint16)
 

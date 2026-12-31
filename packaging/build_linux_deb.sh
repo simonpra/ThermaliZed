@@ -13,7 +13,9 @@ VERSION="$(tr -d '[:space:]' < VERSION)"
 DEB_VERSION="${VERSION//-/\~}"
 PKG_NAME="thermalized"
 APP_NAME="ThermaliZed"
-ARCH="amd64"
+# PyInstaller cannot cross-compile: the package is for the system that builds it
+# (amd64 on a PC, arm64 on a 64-bit Raspberry Pi OS).
+ARCH="$(dpkg --print-architecture)"
 DEB_NAME="${PKG_NAME}_${VERSION}_${ARCH}.deb"
 DEB_PATH="dist/${DEB_NAME}"
 STAGING="build/deb_staging"

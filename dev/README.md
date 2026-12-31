@@ -2,11 +2,11 @@
 
 ## Requirements
 
-- **Python 3.11 or newer**. CI tests 3.11 and 3.14 and builds with 3.14. [PyEnv](https://github.com/pyenv/pyenv#installation) can install any version.
-- **Tkinter**. With Tk 9 you get SVG icons; with Tk 8.6 some icons fall back to Unicode glyphs.
+- **Python 3.12 or newer**. CI tests 3.12 and 3.14 and builds with 3.14. [PyEnv](https://github.com/pyenv/pyenv#installation) can install any version. Raspberry Pi OS 12 comes with Python 3.11, so it needs a newer one to run from source or to build the `.deb`.
+- **Tkinter**. With Tk 9 you get SVG icons; with Tk 8.6 the same icons are drawn with Pillow.
 - **macOS**: Apple silicon or Intel. Use a Python built for your processor, not an x86 one under Rosetta 2. If `pip` has to compile PyObjC, install the Xcode Command Line Tools (`xcode-select --install`). Your terminal or IDE needs camera access in **System Settings > Privacy & Security > Camera**.
 - **Windows**: the camera is read through OpenCV, with Media Foundation first and DirectShow as a fallback.
-- **Linux**: the camera is read through OpenCV (V4L2). On Debian or Ubuntu you may need `python3-tk`, `libgl1` and `libglib2.0-0`. Add your user to the `video` group (`sudo usermod -aG video $USER`, then log out and back in).
+- **Linux**: the camera is read through OpenCV (V4L2). On Debian or Ubuntu you may need `python3-tk`, `libgl1` and `libglib2.0-0`. Add your user to the `video` group (`sudo usermod -aG video $USER`, then log out and back in). Checked with a TC001 on a Raspberry Pi 4 Model B Rev 1.1 (2 GB) with 64-bit Raspberry Pi OS 12 (Debian Bookworm, kernel 6.12).
 
 ## Quick Start
 
@@ -68,11 +68,13 @@ python -m unittest discover -s tests -v
 
 The GUI tests need a display. On a headless Linux machine, prefix the command with `xvfb-run -a`.
 
+On macOS the GUI tests run in the background: they do not take the focus and their windows are invisible. A new test file that opens a window must import `tests._headless` for that.
+
 ### Linux testing from Windows (WSL 2)
 
 WSL 2 can run the tests, the app with `--simulate` and the `.deb` build. Windows 11 shows the app window through WSLg. Checked on Ubuntu 24.04 with Python 3.12 and Tk 8.6.
 
-Do not use it to check the live image. With a TC001 passed through by [usbipd-win](https://github.com/dorssel/usbipd-win) 5.3.0, the app detected the camera and connected, but each frame held about 3% of its data and every temperature read -273.15 °C. `v4l2-ctl` got the same incomplete frames, so the problem is outside the app. Use a real Linux machine or a live USB stick instead.
+Do not use it to check the live image. With a TC001 passed through by [usbipd-win](https://github.com/dorssel/usbipd-win) 5.3.0, the app detected the camera and connected, but each frame held about 3% of its data and every temperature read -273.15 °C. `v4l2-ctl` got the same incomplete frames, so the problem is outside the app. Use a real Linux machine, such as a Raspberry Pi, or a live USB stick instead.
 
 Lint, with the version CI uses (rules in `ruff.toml`, real errors only):
 
@@ -103,8 +105,8 @@ ruff check .
 | `tests/test_png_export.py` | Save as PNG |
 | `tests/test_processor.py` | Frame processing |
 | `tests/test_read_trv.py` | `tools/read_trv.py` |
-| `tests/test_recorder_engine.py` | Recording and `.trv` writing |
-| `tests/test_recorder_player.py` | Playback, pause, step and seek |
+| `tests/test_recorder_engine.py` | Recording, timelapse and `.trv` writing |
+| `tests/test_recorder_player.py` | Playback, pause, step, seek and timelapse speed |
 | `tests/test_recorder_ui.py` | Recorder panel |
 | `tests/test_renderer.py` | Canvas image reuse and calibration notice |
 | `tests/test_sidebar_ui.py` | Theme, icons, sidebar, console |
@@ -132,7 +134,7 @@ Build scripts live in [`packaging/`](../packaging/) and all use `ThermaliZed.spe
   ```bash
   ./packaging/build_mac.sh
   ```
-- **Linux (`amd64` `.deb`)**:
+- **Linux (`.deb`, `amd64` or `arm64` like the system that builds it)**:
   ```bash
   ./packaging/build_linux_deb.sh
   ```
@@ -143,14 +145,16 @@ The output goes to `dist/`. The builds are not signed.
 
 The workflow in [`.github/workflows/build.yml`](../.github/workflows/build.yml):
 
-- On pull requests and pushes to `main`: lint, then unit tests on Linux (Python 3.11 and 3.14), Windows and macOS. No packages are built.
-- On `v*` tags and manual runs: also builds **Windows (`x64` `.zip`)**, **macOS (`arm64` and `x64` `.dmg`)** and **Linux (`amd64` `.deb`)**, starts each with `--smoke-test`, and uploads them as workflow artifacts (kept 30 days).
+- On pull requests and direct pushes to `main`: lint, then unit tests on Linux (Python 3.12 and 3.14, and 3.14 on arm64), Windows and macOS (Intel). No packages are built.
+- Nothing runs for a merged pull request (already tested) or for changes to documentation only.
+- On `v*` tags and manual runs: lint, then each build job runs the unit tests on its own system and builds its package: **Windows (`x64` `.zip`)**, **macOS (`arm64` and `x64` `.dmg`)** and **Linux (`amd64` and `arm64` `.deb`)**. Each package is started with `--smoke-test` and uploaded as a workflow artifact (kept 30 days).
 - On a `v*` tag, or a manual run with `create_release=true`: creates a **draft GitHub release** with the packages and `SHA256SUMS.txt`.
 - A tag must match `VERSION` (tag `v<VERSION>`), or the run fails.
+- If GitHub has no free runner for a job, run only that job again: `gh run rerun <run-id> --failed`.
 
 ## Tools
 
-`tools/read_trv.py` validates a `.trv` recording and can export every frame as `.npz` (same keys as a Snapshot file):
+`tools/read_trv.py` validates a `.trv` recording and can export every frame as `.npz` (same keys as a Snapshot file). It also prints the time span and the median interval between frames:
 
 ```bash
 python tools/read_trv.py capture.trv [--export DIR]

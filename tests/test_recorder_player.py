@@ -227,5 +227,44 @@ class RecordingPlayerTests(unittest.TestCase):
                 self.assertEqual(RecordingPlayer(fps_path, ctx).fps, 30.0)
 
 
+class TimelapsePlaybackTests(unittest.TestCase):
+    def _player(self, timestamps):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "x.trv")
+        frames = [_make_frame(16, 8)] * len(timestamps)
+        _write_trv(path, frames, width=16, height=8, fps=25.0, timestamps=timestamps)
+        player = RecordingPlayer(path, _FakeContext())
+        self.addCleanup(player.stop_playback)
+        return player
+
+    def test_detection_uses_the_usual_gap(self):
+        for interval in (1.0, 60.0):
+            player = self._player([interval * i for i in range(5)])
+            self.assertTrue(player.is_timelapse)
+            self.assertEqual(player.frame_interval, interval)
+            self.assertEqual(player.playback_fps, 10.0)
+
+        normal_with_a_long_gap = [0.0, 0.04, 0.08, 300.0, 300.04, 300.08]
+        for stamps in (normal_with_a_long_gap, [0.0], [], [float('nan')] * 3):
+            player = self._player(stamps)
+            self.assertFalse(player.is_timelapse)
+            self.assertIsNone(player.playback_fps)
+
+    def test_speed_is_fixed_and_can_change_while_playing(self):
+        player = self._player([1.0 * i for i in range(400)])
+        player.start()  # 1 s apart: following the recorded timing would show one frame
+        self.assertTrue(_wait_until(lambda: player.current_frame_idx >= 3))
+        player.set_playback_fps(200)
+        self.assertTrue(_wait_until(lambda: player.current_frame_idx >= 60, timeout=3.0))
+
+    def test_invalid_speed_is_refused(self):
+        player = self._player([0.0, 1.0])
+        for fps in (0, -5, float('nan'), float('inf')):
+            with self.assertRaises(ValueError):
+                player.set_playback_fps(fps)
+        self.assertEqual(player.playback_fps, 10.0)
+
+
 if __name__ == "__main__":
     unittest.main()

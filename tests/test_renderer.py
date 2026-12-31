@@ -11,6 +11,7 @@ from PIL import ImageTk
 
 from src.core.components.renderer import PluginClass, ThermalViewFrame
 from src.core.events import EventBus
+import tests._headless  # noqa: F401
 
 
 def _frame(timestamp: float, thermal: np.ndarray) -> dict:

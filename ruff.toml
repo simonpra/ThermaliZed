@@ -1,5 +1,5 @@
 # Real errors only (syntax errors, broken comparisons, undefined names); no style rules.
-target-version = "py311"
+target-version = "py312"
 
 [lint]
 select = ["E9", "F63", "F7", "F82"]

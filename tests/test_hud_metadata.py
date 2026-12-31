@@ -11,6 +11,7 @@ import numpy as np
 from src.core.components.hud import HudOverlay
 from src.core.components.renderer import ThermalViewFrame
 from src.core.events import EventBus
+import tests._headless  # noqa: F401
 
 
 def _has_tk_display() -> bool:

@@ -1,5 +1,6 @@
 import math
 import os
+import statistics
 import struct
 import threading
 import time
@@ -8,6 +9,8 @@ import zlib
 import numpy as np
 
 MAX_PAYLOAD_SIZE = 32 * 1024 * 1024
+TIMELAPSE_MIN_INTERVAL_S = 0.5  # cameras send at least 5 fps, timelapses 1 frame/s or less
+TIMELAPSE_PLAYBACK_FPS = 10.0
 
 
 class RecordingPlayer(threading.Thread):
@@ -39,6 +42,14 @@ class RecordingPlayer(threading.Thread):
         self.error = None
 
         self._scan_file()
+
+        # Median: one long gap in a normal recording does not make it a timelapse.
+        gaps = [b - a for a, b in zip(self.frame_timestamps, self.frame_timestamps[1:])]
+        gaps = [gap for gap in gaps if math.isfinite(gap)]
+        self.frame_interval = statistics.median(gaps) if gaps else 0.0
+        self.is_timelapse = self.frame_interval >= TIMELAPSE_MIN_INTERVAL_S
+        # Frames per second, or None to follow the recorded timing
+        self.playback_fps = TIMELAPSE_PLAYBACK_FPS if self.is_timelapse else None
 
     def _log(self, message):
         """Show a message in the console, from any thread."""
@@ -120,6 +131,16 @@ class RecordingPlayer(threading.Thread):
                 self._step_request = 0
                 self._force_read = True
                 self._wakeup.notify_all()
+
+    def set_playback_fps(self, fps):
+        """Play at a fixed rate, or follow the recorded timing with None."""
+        if fps is not None:
+            fps = float(fps)
+            if not math.isfinite(fps) or fps <= 0:
+                raise ValueError(f"Invalid playback fps: {fps}")
+        with self._wakeup:
+            self.playback_fps = fps
+            self._wakeup.notify_all()
 
     def run(self):
         with self._wakeup:
@@ -216,8 +237,11 @@ class RecordingPlayer(threading.Thread):
                                 self.is_paused = True
                                 self.current_frame_idx = total_frames - 1
                             else:
-                                dt = self.frame_timestamps[idx + 1] - self.frame_timestamps[idx]
-                                delay = dt if (math.isfinite(dt) and 0.001 <= dt <= 2.0) else default_delay
+                                if self.playback_fps is not None:
+                                    delay = 1.0 / self.playback_fps
+                                else:
+                                    dt = self.frame_timestamps[idx + 1] - self.frame_timestamps[idx]
+                                    delay = dt if (math.isfinite(dt) and 0.001 <= dt <= 2.0) else default_delay
                                 self.current_frame_idx = idx + 1
                                 elapsed = time.monotonic() - frame_start
                                 remaining = delay - elapsed

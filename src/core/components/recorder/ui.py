@@ -1,11 +1,46 @@
+import math
 import tkinter as tk
 from tkinter import ttk
 import time
 
-from src.gui.components import CardFrame, Button, Label, Frame, ButtonIcon, Slider
+from src.gui.components import (
+    Button,
+    ButtonIcon,
+    CardFrame,
+    Checkbox,
+    Combobox,
+    Frame,
+    Label,
+    Slider,
+    Spinbox,
+)
 from src.gui.icons import get_icon
 from src.gui.theme import FONTS, SIDEBAR_PALETTE
 from src.core.components.overlay.canvas_overlay import CanvasOverlay
+
+DEFAULT_INTERVAL_S = 10
+MAX_INTERVAL_S = 24 * 3600
+INTERVAL_UNITS = {"seconds": 1, "minutes": 60, "hours": 3600}
+PLAYBACK_SPEEDS = (5, 10, 25)
+
+
+def format_interval(seconds) -> str:
+    """``45`` -> ``45 s``, ``60`` -> ``1 min``, ``7200`` -> ``2 h``."""
+    seconds = int(seconds)
+    for size, unit in ((3600, "h"), (60, "min")):
+        if seconds % size == 0:
+            return f"{seconds // size} {unit}"
+    return f"{seconds} s"
+
+
+def format_duration(seconds) -> str:
+    """``12`` -> ``12s``, ``75`` -> ``1:15``, ``3725`` -> ``1:02:05``."""
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes, secs = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
 
 
 class RecorderFrame(CardFrame):
@@ -21,6 +56,7 @@ class RecorderFrame(CardFrame):
         self._btn_is_recording = False
         self._dot_color = None
         self._stats_after_id = None
+        self._timelapse_locked = False
 
         self._build_ui()
         self.context.event_bus.subscribe('CAMERA_STATE_CHANGED', self._on_camera_state_changed)
@@ -32,6 +68,8 @@ class RecorderFrame(CardFrame):
 
         tools_frame = Frame(self, style="CardInner.TFrame")
         tools_frame.grid(row=1, column=0, sticky=tk.EW)
+
+        self._build_timelapse_controls(tools_frame)
 
         self.btn_record = Button(
             tools_frame,
@@ -84,6 +122,84 @@ class RecorderFrame(CardFrame):
         )
         self.btn_stop_play.pack(side=tk.TOP, fill=tk.X, pady=0)
 
+    def _build_timelapse_controls(self, parent):
+        self.timelapse_var = tk.BooleanVar(self, value=self.controller.timelapse_enabled)
+        self.chk_timelapse = Checkbox(
+            parent,
+            text="Timelapse",
+            variable=self.timelapse_var,
+            command=self._on_timelapse_toggled,
+        )
+        self.chk_timelapse.pack(side=tk.TOP, anchor=tk.W, pady=(0, 6))
+
+        self.interval_row = Frame(parent, style="CardInner.TFrame")
+        Label(self.interval_row, text="Every", style="Card.TLabel").pack(side=tk.LEFT, padx=(2, 6))
+
+        interval = self.controller.timelapse_interval_s
+        unit = max((u for u in INTERVAL_UNITS if interval % INTERVAL_UNITS[u] == 0), key=INTERVAL_UNITS.get)
+        self.unit_var = tk.StringVar(self, value=unit)
+        self.interval_var = tk.StringVar(self)
+
+        self.interval_spin = Spinbox(self.interval_row, textvariable=self.interval_var, from_=1, increment=1)
+        self.interval_spin.pack(side=tk.LEFT, padx=(0, 6))
+        self.interval_spin.bind("<Return>", self._show_interval)
+        self.interval_spin.bind("<KP_Enter>", self._show_interval)
+        self.interval_spin.bind("<FocusOut>", self._show_interval)
+
+        self.unit_combo = Combobox(
+            self.interval_row, textvariable=self.unit_var, values=list(INTERVAL_UNITS), width=8
+        )
+        self.unit_combo.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.unit_combo.bind("<<ComboboxSelected>>", self._on_unit_selected)
+
+        self._show_interval()
+        # Applied at each keystroke: Cmd/Ctrl+R must use the typed value without a focus change
+        self.interval_var.trace_add("write", self._on_interval_typed)
+        self._on_timelapse_toggled()
+
+    def _on_timelapse_toggled(self):
+        enabled = bool(self.timelapse_var.get())
+        self.controller.timelapse_enabled = enabled
+        if enabled:
+            self.interval_row.pack(side=tk.TOP, fill=tk.X, pady=(0, 6), after=self.chk_timelapse)
+        else:
+            self.interval_row.pack_forget()
+
+    def _on_interval_typed(self, *_args):
+        """Keep a valid value; ignore the rest until the field shows the last valid one again."""
+        try:
+            seconds = int(self.interval_var.get()) * INTERVAL_UNITS[self.unit_var.get()]
+        except ValueError:
+            return
+        if 1 <= seconds <= MAX_INTERVAL_S:
+            self.controller.timelapse_interval_s = seconds
+
+    def _on_unit_selected(self, _event=None):
+        """Keep the number and change its unit, within the 24 h limit."""
+        size = INTERVAL_UNITS[self.unit_var.get()]
+        try:
+            value = max(1, int(self.interval_var.get()))
+        except ValueError:
+            value = 1
+        self.controller.timelapse_interval_s = min(value * size, MAX_INTERVAL_S)
+        self._show_interval()
+        self.unit_combo.selection_clear()
+
+    def _show_interval(self, _event=None):
+        size = INTERVAL_UNITS[self.unit_var.get()]
+        self.interval_spin.configure(to=MAX_INTERVAL_S // size)
+        self.interval_var.set(str(self.controller.timelapse_interval_s // size))
+
+    def _lock_timelapse(self, locked):
+        """The interval of a running recording cannot change."""
+        if self._timelapse_locked == locked:
+            return
+        self._timelapse_locked = locked
+        state = tk.DISABLED if locked else tk.NORMAL
+        self.chk_timelapse.configure(state=state)
+        self.interval_spin.configure(state=state)
+        self.unit_combo.configure(state=tk.DISABLED if locked else "readonly")
+
     def _set_dot_color(self, color_hex):
         if self._dot_color == color_hex:
             return
@@ -129,6 +245,7 @@ class RecorderFrame(CardFrame):
         engine = self.controller.engine
         is_recording = bool(engine and engine.is_recording)
         btn_managed = bool(self.btn_record.winfo_manager())
+        self._lock_timelapse(is_recording)
 
         if is_recording:
             if not btn_managed:
@@ -148,10 +265,16 @@ class RecorderFrame(CardFrame):
             elapsed = time.time() - engine.start_time
             mb_written = engine.bytes_written / (1024 * 1024)
             self._set_dot_color(SIDEBAR_PALETTE["DANGER"])
-            text = f"{int(elapsed)}s | {engine.frames_written} frames | {mb_written:.1f} MB"
+            text = f"{format_duration(elapsed)} | {engine.frames_written} frames | {mb_written:.1f} MB"
             dropped = getattr(engine, 'dropped_frames', 0)
             if dropped:
                 text += f" | {dropped} dropped"
+            next_in = getattr(engine, 'next_capture_in', None)
+            if next_in is not None:
+                paused = self.context.state.get('frozen_frame_data') is not None
+                text += "\nPaused: the view is frozen" if paused else (
+                    f"\nNext frame in {format_duration(math.ceil(next_in))}"
+                )
             self.lbl_stats.config(text=text)
             return
 
@@ -273,6 +396,24 @@ class PlaybackOverlay(CanvasOverlay):
         )
         self.lbl_frame_counter.pack(side=tk.TOP, pady=(0, 4))
 
+        player = self.controller.player
+        self.lbl_speed = self.lbl_capture_time = None
+        if player is not None and player.is_timelapse:
+            self.lbl_speed = tk.Label(
+                buttons_frame,
+                bg="#141923",
+                fg="#E2E8F0",
+                font=FONTS["mono"],
+                width=6,
+                cursor="hand2",
+            )
+            self.lbl_speed.pack(side=tk.LEFT, padx=6, expand=True)
+            self.lbl_speed.bind("<Button-1>", self._cycle_speed)
+            self._show_speed()
+
+            self.lbl_capture_time = tk.Label(bar, bg="#141923", fg="#94A3B8", font=FONTS["mono"])
+            self.lbl_capture_time.pack(side=tk.TOP, pady=(0, 4))
+
         self.timeline_slider = Slider(
             bar,
             from_=0,
@@ -286,6 +427,24 @@ class PlaybackOverlay(CanvasOverlay):
 
         self._update_button_states()
         self._slider_update_loop()
+
+    def _show_speed(self):
+        self.lbl_speed.configure(text=f"{self.controller.player.playback_fps:g} fps")
+
+    def _cycle_speed(self, _event=None):
+        player = self.controller.player
+        if player is None:
+            return
+        faster = [fps for fps in PLAYBACK_SPEEDS if fps > player.playback_fps]
+        player.set_playback_fps(faster[0] if faster else PLAYBACK_SPEEDS[0])
+        self._show_speed()
+
+    def _show_capture_time(self, player, idx):
+        try:
+            text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(player.frame_timestamps[idx]))
+        except (IndexError, OSError, OverflowError, ValueError):  # damaged timestamp
+            text = ""
+        self.lbl_capture_time.configure(text=text)
 
     def _on_slider_press(self, _event):
         self._is_dragging = True
@@ -331,6 +490,8 @@ class PlaybackOverlay(CanvasOverlay):
             if hasattr(self, 'lbl_frame_counter') and self.lbl_frame_counter.winfo_exists():
                 display_idx = current_idx + 1 if total > 0 else 0
                 self.lbl_frame_counter.config(text=f"{display_idx} / {total}")
+            if self.lbl_capture_time is not None:
+                self._show_capture_time(player, current_idx)
 
             if not self._is_dragging:
                 self._programmatic_update = True

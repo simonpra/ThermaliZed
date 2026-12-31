@@ -1,5 +1,6 @@
 import logging
 import math
+import os
 import queue
 import struct
 import threading
@@ -15,9 +16,14 @@ class RecordingEngine(threading.Thread):
     """
     Background engine that compresses and writes thermal frames to a .trv file.
     Runs in its own thread to prevent UI blocking during compression/IO.
+
+    With ``interval`` (seconds) it records a timelapse: one frame per interval instead
+    of every frame. ``clock`` must be monotonic, so that setting the system time during
+    a long recording neither stalls it nor bunches the captures.
     """
 
-    def __init__(self, filepath, width, height, fps=30.0, on_error=None, max_queue_size=120):
+    def __init__(self, filepath, width, height, fps=30.0, on_error=None, max_queue_size=120,
+                 interval=None, clock=time.monotonic):
         super().__init__(daemon=True)
         if not isinstance(width, int) or isinstance(width, bool) or width <= 0:
             raise ValueError(f"Invalid width: {width}")
@@ -26,11 +32,18 @@ class RecordingEngine(threading.Thread):
         fps_val = float(fps)
         if not math.isfinite(fps_val) or fps_val <= 0:
             raise ValueError(f"Invalid fps: {fps}")
+        if interval is not None:
+            interval = float(interval)
+            if not math.isfinite(interval) or interval <= 0:
+                raise ValueError(f"Invalid interval: {interval}")
 
         self.filepath = filepath
         self.width = width
         self.height = height
         self.fps = fps_val
+        self.interval = interval
+        self._clock = clock
+        self._next_due = None  # clock time of the next timelapse capture, None before the first
         self._on_error = on_error
 
         self._lock = threading.Lock()
@@ -49,6 +62,14 @@ class RecordingEngine(threading.Thread):
 
         self._expected_stride = self.width * 2
         self._expected_size = self.height * self._expected_stride
+
+    @property
+    def next_capture_in(self):
+        """Seconds until the next timelapse capture, or None when every frame is recorded."""
+        if self.interval is None:
+            return None
+        due = self._next_due
+        return 0.0 if due is None else max(0.0, due - self._clock())
 
     def start_recording(self):
         """Starts the background thread."""
@@ -115,6 +136,12 @@ class RecordingEngine(threading.Thread):
             return  # same camera frame delivered twice
         self._last_timestamp = timestamp
 
+        now = None
+        if self.interval is not None:
+            now = self._clock()
+            if self._next_due is not None and now < self._next_due:
+                return
+
         buf = self._normalize_frame(frame_data_dict)
         if buf is None:
             return
@@ -128,6 +155,19 @@ class RecordingEngine(threading.Thread):
                 self.queue.put_nowait(payload)
             except queue.Full:
                 self.dropped_frames += 1
+                return
+        # Only a queued frame uses up the slot: after a calibration placeholder or a
+        # dropped frame, the next good one is taken instead.
+        if now is not None:
+            self._schedule_next(now)
+
+    def _schedule_next(self, now):
+        """Move to the next slot after ``now``, on a fixed grid so that delays do not add up."""
+        if self._next_due is None:
+            self._next_due = now + self.interval
+        else:
+            missed = math.floor((now - self._next_due) / self.interval)
+            self._next_due += (missed + 1) * self.interval
 
     def run(self):
         try:
@@ -160,13 +200,17 @@ class RecordingEngine(threading.Thread):
                     payload_size = len(compressed_payload)
                     block_header = struct.pack('<4sdI', b'FRME', timestamp, payload_size)
 
-                    f.write(block_header)
-                    f.write(compressed_payload)
+                    f.write(block_header + compressed_payload)
 
                     self.bytes_written += len(block_header) + payload_size
                     self.frames_written += 1
                     frames_since_flush += 1
-                    if frames_since_flush >= 10:
+                    if self.interval is not None:
+                        # Frames are rare: put each one on disk now, so that the file can be
+                        # read during the recording and a power cut loses nothing.
+                        f.flush()
+                        os.fsync(f.fileno())
+                    elif frames_since_flush >= 10:
                         f.flush()
                         frames_since_flush = 0
 
