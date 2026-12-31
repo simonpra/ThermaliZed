@@ -281,6 +281,9 @@ class TimelapseTests(unittest.TestCase):
 
     def test_file_can_be_read_during_the_recording(self):
         engine = self._engine(60)
+        deadline = time.monotonic() + 2.0
+        while not os.path.exists(self.path) and time.monotonic() < deadline:
+            time.sleep(0.01)  # the writer thread creates the file
         for count in (1, 2, 3):
             self._send(engine)
             self.clock.now += 60.0
