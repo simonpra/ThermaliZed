@@ -6,7 +6,7 @@
 - **Tkinter**. With Tk 9 you get SVG icons; with Tk 8.6 some icons fall back to Unicode glyphs.
 - **macOS**: Apple silicon or Intel. Use a Python built for your processor, not an x86 one under Rosetta 2. If `pip` has to compile PyObjC, install the Xcode Command Line Tools (`xcode-select --install`). Your terminal or IDE needs camera access in **System Settings > Privacy & Security > Camera**.
 - **Windows**: the camera is read through OpenCV, with Media Foundation first and DirectShow as a fallback.
-- **Linux**: the camera is read through OpenCV (V4L2). On Debian or Ubuntu you may need `python3-tk`, `libgl1` and `libglib2.0-0`. Add your user to the `video` group (`sudo usermod -aG video $USER`, then log out and back in). Checked with a TC001 on a Raspberry Pi running Raspberry Pi OS.
+- **Linux**: the camera is read through OpenCV (V4L2). On Debian or Ubuntu you may need `python3-tk`, `libgl1` and `libglib2.0-0`. Add your user to the `video` group (`sudo usermod -aG video $USER`, then log out and back in). Checked with a TC001 on a Raspberry Pi 4 Model B Rev 1.1 (2 GB) with 64-bit Raspberry Pi OS 12 (Debian Bookworm, kernel 6.12).
 
 ## Quick Start
 

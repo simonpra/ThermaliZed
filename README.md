@@ -113,7 +113,7 @@ Snapshots are saved in `~/Pictures/TC001_Snapshots` by default, recordings in `~
 | Topdon TC001 on macOS | Detection, live view, temperature readout, snapshots, recording and playback checked on macOS 26.6 (Apple M3), running from source |
 | Topdon TC001 on Windows | Detection and live view checked on Windows 11, running from source |
 | App on Linux, simulated camera | Tests, live view and the packaged app checked on Ubuntu 24.04 under WSL 2 |
-| Topdon TC001 on Raspberry Pi OS (arm64) | Detected and working, with a `.deb` built and installed on the Raspberry Pi. The package built by CI is not yet tested with a camera |
+| Topdon TC001 on Raspberry Pi (arm64) | Detected and working on a Raspberry Pi 4 Model B (2 GB) with 64-bit Raspberry Pi OS 12 (Bookworm), with a `.deb` built and installed on it. Other models are not tested. The package built by CI is not yet tested with a camera |
 | Topdon TC001 on other Linux systems (amd64) | Not verified on a real machine. Under WSL 2 the camera connects, but USB passthrough delivers incomplete frames |
 | Other cameras | Not tested |
 

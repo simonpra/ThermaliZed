@@ -7,11 +7,11 @@ All notable changes to the Thermal Viewer application will be documented in this
 ### Added
 
 - **Timelapse recording**: keep one frame every 1 second to 24 hours in a `.trv` file. Playback has its own speed (5, 10 or 25 fps) and shows when each image was taken.
-- **Linux arm64 package** (`.deb`) for 64-bit Raspberry Pi OS.
+- **Linux arm64 package** (`.deb`) for 64-bit Raspberry Pi OS 12 (Bookworm) or later.
 
 ### Changed
 
-- The TC001 is now confirmed to work on Linux, on a Raspberry Pi running Raspberry Pi OS.
+- The TC001 is now confirmed to work on Linux, on a Raspberry Pi 4 Model B (2 GB) with 64-bit Raspberry Pi OS 12.
 - Running from source now needs Python 3.12 or newer (was 3.11). The packages include their own Python.
 
 ## [0.3.0-beta] - 2026-12-30
