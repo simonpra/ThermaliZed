@@ -1,8 +1,8 @@
 -r requirements.txt
-pyobjc-core==12.1
-pyobjc-framework-AVFoundation==12.1
-pyobjc-framework-Cocoa==12.1
-pyobjc-framework-CoreAudio==12.1
-pyobjc-framework-CoreMedia==12.1
-pyobjc-framework-libdispatch==12.1
-pyobjc-framework-Quartz==12.1
+pyobjc-core==13.1
+pyobjc-framework-AVFoundation==13.1
+pyobjc-framework-Cocoa==13.1
+pyobjc-framework-CoreAudio==13.1
+pyobjc-framework-CoreMedia==13.1
+pyobjc-framework-libdispatch==13.1
+pyobjc-framework-Quartz==13.1
